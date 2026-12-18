@@ -6,7 +6,7 @@ type: style
 
 How this course is taught and written, so that new material sounds like the rest of it. Every point comes from the instructor or from material the instructor wrote, and says which, with a link to a file that shows it. The sections are those of a teaching style in the reference library (`course conventions --section "A course's teaching style"`).
 
-<!-- Empty until the course's style is captured (see the course-onboarding skill). Replace each comment with content, and delete this one. Leave out a section there is nothing for. -->
+<!-- Empty until the course's style is captured (see the start-course skill). Replace each comment with content, and delete this one. Leave out a section there is nothing for. -->
 
 ## Lectures
 

@@ -1,5 +1,5 @@
 ---
-name: course-review
+name: review-course
 description: Review a course or part of one for gaps, ordering problems, unmet objectives and broken structure. Use when the user asks to review, audit or check the quality of course content.
 ---
 
@@ -7,7 +7,7 @@ description: Review a course or part of one for gaps, ordering problems, unmet o
 
 Review reports findings; it does not rewrite content unless the user asks.
 
-It needs a course repo; outside one, offer `course-onboarding` instead.
+It needs a course repo; outside one, offer `start-course` instead.
 
 1. Run `course validate --strict` and note its errors and warnings (warnings are the gaps: blank required fields, links to files that do not exist, files in no unit of the outline), then `course outline --meta` for the outline, with when each part happens and what it teaches, and the objectives and other metadata of every file. Validation already checks every link, including those to pictures and folders and those in the homepage's own text, and warns where a file has no heading to give its title; do not repeat those checks by hand.
 2. Read `context.md`, `style.md`, the homepage `index.md` and the course-wide documents (the outline's "Course-wide" unit: syllabus, schedule, policies), then the content files in outline order.

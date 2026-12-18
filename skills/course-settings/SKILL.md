@@ -1,6 +1,6 @@
 ---
-name: course-format
-description: Change how an existing course is organised, including its content types (lecture, lab, quiz, reading), the sections and required fields for each type, and its details (institution, term, first day), and its term calendar. Use when the format a course started with does not fit how the instructor teaches. To set up a new course, use the course-onboarding skill.
+name: course-settings
+description: Change how an existing course is organised, including its content types (lecture, lab, quiz, reading), the sections and required fields for each type, and its details (institution, term, first day), and its term calendar. Use when the format a course started with does not fit how the instructor teaches. To set up a new course, use the start-course skill.
 ---
 
 # Course format
@@ -10,9 +10,9 @@ Instructors organise courses differently, so each course declares its own format
 - `course.yaml`: `details` gives facts about the course in the reference library's fields (`course conventions --section "Details on every course"`); `types` lists the kinds of text file, each with its `required` metadata fields, filled in once a file has content. Every course also has the types `document` (syllabus, schedule, policies), `calendar` and `credits` without declaring them. Run `course schema` for every option.
 - The conventions (`course conventions`), shipped with the tool: the kinds of file (lecture, lab, assignment, quiz, exam, solution, video…) with the sections each holds. Name types after these kinds where one fits.
 - `style.md`: how the instructor writes, and under "Kinds of file" only the kinds this course builds differently from the conventions, each with its sections in order.
-- The outline in `index.md`: how the course is divided (by week, unit, module or day) is the units of its outline, not a setting; see the `course-outline` skill.
+- The outline in `index.md`: how the course is divided (by week, unit, module or day) is the units of its outline, not a setting; see the `plan-outline` skill.
 
-It needs a course repo; outside one, offer `course-onboarding` instead.
+It needs a course repo; outside one, offer `start-course` instead.
 
 ## Changing the format
 

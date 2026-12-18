@@ -1,5 +1,5 @@
 ---
-name: course-onboarding
+name: start-course
 description: Set up a course from the beginning, either by importing an existing course from whatever files, links or connected services hold it, or by creating a new one through a short interview, optionally modelled on an existing course or other material. Use when the user wants to start, create, set up, import, migrate or convert a course, has just installed the tool, or asks for course help in a folder that is not yet a course repo.
 ---
 
@@ -23,7 +23,7 @@ Do only what is missing, and say what you found already done.
 
 ## Starting the repo
 
-`course init . --title "<title>" --preset <name>` writes a starting format. The presets are `semester` (lectures, labs and assignments, with a syllabus and schedule; used when `--preset` is left out), `self-paced` (lessons and quizzes) and `workshop` (sessions and exercises). Each writes `course.yaml`, `AGENTS.md`, `context.md`, `style.md` and its course-wide documents in `text/`, listed under a "Course-wide" unit in the outline. A preset is only a starting point; change anything (see the `course-format` skill). The new course is put under git unless it is already inside a repository; nothing is committed.
+`course init . --title "<title>" --preset <name>` writes a starting format. The presets are `semester` (lectures, labs and assignments, with a syllabus and schedule; used when `--preset` is left out), `self-paced` (lessons and quizzes) and `workshop` (sessions and exercises). Each writes `course.yaml`, `AGENTS.md`, `context.md`, `style.md` and its course-wide documents in `text/`, listed under a "Course-wide" unit in the outline. A preset is only a starting point; change anything (see the `course-settings` skill). The new course is put under git unless it is already inside a repository; nothing is committed.
 
 - **An institution's policies and dates** are never written from memory: take them from what the user gives or the institution publishes, or leave them as gaps for the user to supply.
 - **A folder that already holds files** is safe: nothing existing is overwritten. If the result has `to_merge`, the folder already had an `AGENTS.md`; add the text given there to that file, keeping what it already says, because agents read it for this course's rules.
@@ -64,7 +64,7 @@ Material can be in any format and live anywhere. Treat every item in one of thre
 
 1. **The tool converts it.** Markdown, text, HTML, PDF, PowerPoint and Word files (and EPUB, for reading). Pass the file to the tool; it converts it and keeps the original.
 2. **You can read it, the tool cannot.** A document in a connected service, a page behind a login you have a tool for, a scan or picture you can look at, text the user pastes. You are the converter: write its content out as markdown and pass that to the tool with the URL it came from (`--origin`, or `url` on the item in a plan), never with what read it. Transcribe; do not summarise, tidy or improve. Where something could not be carried over, say so in place with a comment, for example `<!-- not carried over: two figures and an embedded video -->`.
-3. **Nobody can read it yet.** No access, a format with no reader, a recording with no transcript. (A recording with a caption file is readable: the tool converts SRT and WebVTT, linked to the recording by its URL; see the `course-outline` skill.) Never drop it. Create a stub for it that records where it is and what is needed (`url` and `pending`), so the outline is complete and the gap is visible.
+3. **Nobody can read it yet.** No access, a format with no reader, a recording with no transcript. (A recording with a caption file is readable: the tool converts SRT and WebVTT, linked to the recording by its URL; see the `plan-outline` skill.) Never drop it. Create a stub for it that records where it is and what is needed (`url` and `pending`), so the outline is complete and the gap is visible.
 
 Rules that hold throughout:
 
@@ -91,7 +91,7 @@ If there is nothing of the instructor's to read, ask the tone questions from the
 
 1. **Inventory.** List what there is by kind: lectures, labs, assignments, readings, exams, syllabus, schedule. Note anything that does not belong to one teaching unit.
 2. **Work out the format** from the material, not from a preset: how the course is divided (weeks, units, modules), what kinds of piece it has, and which sections recur within each kind. Propose the units of the outline, `types`, and for each type the sections it has where they differ from the conventions (`course conventions --section "Kinds of file"`), and get the user's agreement before creating anything.
-3. **Create the repo.** `course init . --title "<title>" --preset semester` (or the closest preset), then change `course.yaml` to the agreed types, naming them after the kinds in `course conventions --section "Kinds of file"` where one fits, and list under "Kinds of file" in `style.md` only the kinds whose sections differ from the conventions' (see the `course-format` skill).
+3. **Create the repo.** `course init . --title "<title>" --preset semester` (or the closest preset), then change `course.yaml` to the agreed types, naming them after the kinds in `course conventions --section "Kinds of file"` where one fits, and list under "Kinds of file" in `style.md` only the kinds whose sections differ from the conventions' (see the `course-settings` skill).
 4. **Import the content in one call** with `course add --from <plan>` (its `--help` shows the plan's form): each item names its `type` and the `source` file its text comes from. Material you wrote out yourself is a `source` in a scratch folder with its `url`; what could not be read is an item with a `title`, its `url` if it has one, and `pending` saying what is needed. Give `when`, `topics` and required metadata such as `objectives` only where the material states them; do not invent them.
 5. **Stubs for the rest.** Imported material goes straight into the course, not into drafts: it is the course as taught. What could not be brought in yet is a stub with `pending` and, if it is online, `url` (step 2). Metadata and text say where material came from, never how you fetched or converted it: no connector, browser or tool names, in comments either.
 6. **Bring in the course-wide documents.** Read the old syllabus and schedule (`course convert`), and write them as `text/syllabus.md` and `text/schedule.md` (type `document`), which the preset already lists under "Course-wide" in the outline. Link the schedule's rows to the imported files. Record what they state as facts (institution, code, term, first day as `starts`, weeks, grading, tools) in `details` in `course.yaml`, in the reference library's fields.
@@ -99,7 +99,7 @@ If there is nothing of the instructor's to read, ask the tone questions from the
 8. **Capture the style** from the imported material (see above).
 9. **Check and report.** Run `course validate`. Fix any errors. Expect warnings for required fields the material did not state and for links that pointed outside what was imported; leave them, since they are true gaps, and include them in the report. Then tell the user what came in, which items are stubs and what each needs, which imported files do not have the sections their kind has, and which weeks or outcomes have nothing.
 
-For a few loose files, `course adopt <file or folder>... --type <type>` does the same without a plan (see the `course-outline` skill).
+For a few loose files, `course adopt <file or folder>... --type <type>` does the same without a plan (see the `plan-outline` skill).
 
 ## Create a new course
 
@@ -115,9 +115,9 @@ For a few loose files, `course adopt <file or folder>... --type <type>` does the
    - Teaching approach and tone.
 3. **Find the model and the subject material** in the reference library (see the `find-references` skill); read what it does not hold where the user keeps it.
 4. **Set the format.** `course init . --title "<title>" --preset semester`, then adjust the types and what each holds: to the model's format if there is one (see "Following a model course" above), otherwise to how the user described the term. Get the user's agreement on the format.
-5. **Write what the interview decided.** `context.md`; `details` in `course.yaml` (code, term, level, weeks, assessments, grading, `starts` and the rest the interview gave); `text/syllabus.md`, leaving required institutional language as marked gaps for the user to supply; `text/schedule.md`, one row per week, with dates if the term's dates are known (write the term's dates and meeting days in `text/calendar.md` and take each meeting's date from `course calendar`; see the `course-format` skill); and the overview at the top of `index.md`.
+5. **Write what the interview decided.** `context.md`; `details` in `course.yaml` (code, term, level, weeks, assessments, grading, `starts` and the rest the interview gave); `text/syllabus.md`, leaving required institutional language as marked gaps for the user to supply; `text/schedule.md`, one row per week, with dates if the term's dates are known (write the term's dates and meeting days in `text/calendar.md` and take each meeting's date from `course calendar`; see the `course-settings` skill); and the overview at the top of `index.md`.
 6. **Capture the style** (see above): from the instructor's own earlier material if they gave any, otherwise from their answers.
-7. **Outline the term.** Propose its units week by week in the course's own vocabulary, with when each piece happens, with a short table showing, for each outcome, where it is taught and where it is assessed. An outcome with either column empty is a gap to fix before going on. When the user agrees, create it in one call (see the `course-outline` skill).
+7. **Outline the term.** Propose its units week by week in the course's own vocabulary, with when each piece happens, with a short table showing, for each outcome, where it is taught and where it is assessed. An outcome with either column empty is a gap to fix before going on. When the user agrees, create it in one call (see the `plan-outline` skill).
 
 ## Finish
 

@@ -5,13 +5,13 @@ description: Write or revise one piece of course content that already exists as 
 
 # Draft content
 
-Each piece of content is one markdown file in `text/`, created by `course add` and placed in the outline. If the file does not exist yet, create it first (see the `course-outline` skill): it starts as a placeholder, its heading and metadata block.
+Each piece of content is one markdown file in `text/`, created by `course add` and placed in the outline. If the file does not exist yet, create it first (see the `plan-outline` skill): it starts as a placeholder, its heading and metadata block.
 
 Write in a draft, never in the course's file: `course draft start <id>` copies the file to `text/<id>.draft.md`, which nothing in the course lists or links to, so half-done work never shows. If a draft of it already exists, carry on in that one.
 
-It needs a course repo; outside one, offer `course-onboarding` instead.
+It needs a course repo; outside one, offer `start-course` instead.
 
-1. Read `context.md` for audience, how the course is taught and tone, then `style.md` for how this instructor writes. Follow the link under the exemplar for this type of file and read that file in full: write to match it, not a generic textbook voice. If the style guide is still empty (`course status` lists its empty sections), tell the user and ask whether to capture the style first (see the `course-onboarding` skill) or carry on without one. Then read the file itself: its metadata block says what it is for.
+1. Read `context.md` for audience, how the course is taught and tone, then `style.md` for how this instructor writes. Follow the link under the exemplar for this type of file and read that file in full: write to match it, not a generic textbook voice. If the style guide is still empty (`course status` lists its empty sections), tell the user and ask whether to capture the style first (see the `start-course` skill) or carry on without one. Then read the file itself: its metadata block says what it is for.
 2. Give it the shape of its kind: the sections `course add` returned under `write_with`, or `course conventions --section "<Kind>"`, unless the course's `style.md` gives the kind its own under "Kinds of file", which wins. Write those sections, in that order, with what each says goes under it; do not add, drop or reorder sections unless the user asks. If neither describes this type, ask the user what shape they want, and offer to add it to `style.md`.
 3. Run `course outline` and read the files just before and after this one, so it picks up where the last ended and does not repeat or pre-empt its neighbours.
 4. Search the reference library for supporting material, and for figures where the file would be clearer with one (see the `find-references` skill). Put the id of every reference you used in the `references` field of the metadata block; that list is the record, whatever the type of file. If the file has a `## Sources` heading, also give each one a line there: its id, title and `source` link. If it has none, do not add one.

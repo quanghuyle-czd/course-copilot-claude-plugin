@@ -84,7 +84,7 @@ def describe(found: dict) -> str:
         elif state and state["empty_sections"]:
             lines.append(f"{name} has {len(state['empty_sections'])} empty section(s): "
                          f"{', '.join(state['empty_sections'])}. Fill them from the course's material "
-                         f"(see the course-onboarding skill) before drafting; never by guessing.")
+                         f"(see the start-course skill) before drafting; never by guessing.")
     return "\n".join(lines)
 
 
