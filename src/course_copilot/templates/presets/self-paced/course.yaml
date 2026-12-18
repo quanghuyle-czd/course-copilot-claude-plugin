@@ -1,0 +1,24 @@
+schema_version: 2
+title: {{course_title_yaml}}
+language: en
+source:
+  type: local
+
+# Facts about the course, in the reference library's fields (see its CONVENTIONS.md): institution, code,
+# term, level, subject, format, weeks, assessments, prerequisites, instructors, grading, tools, starts.
+# `starts`, the first teaching day, gives each dated `when` in the outline its week. Leave out what is unknown.
+details: {}
+
+# This course is self-paced; `course organize` puts its files in units, such as one per module.
+
+# The kinds of file this course has. Each file states its type in its metadata block. document (the syllabus,
+# schedule, policies), calendar and credits exist in every course; declare them only to give them required fields.
+#   required: metadata fields that must be filled in once a file has content (not while it is an empty
+#             placeholder, a stub waiting for material, or a draft)
+# Name types after the kinds in `course conventions --section "Kinds of file"` where one fits; each holds the
+# sections given there, unless style.md says otherwise under "Kinds of file". Add, rename or remove types freely.
+types:
+  lesson:
+    required: [objectives]
+  quiz:
+    required: [covers]

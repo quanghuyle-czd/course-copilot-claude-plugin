@@ -1,0 +1,14 @@
+{
+  "name": "cazoodle",
+  "description": "Cazoodle's Claude Code plugins.",
+  "owner": {
+    "name": "Cazoodle"
+  },
+  "plugins": [
+    {
+      "name": "course-copilot",
+      "source": "./",
+      "description": "Skills and a CLI for building courses with coding agents, one repo per course."
+    }
+  ]
+}

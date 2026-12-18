@@ -1,0 +1,11 @@
+#!/bin/sh
+# Run the CLI from this repo's own environment, in whatever folder it is called from.
+# For macOS, Linux and Git Bash on Windows; course.cmd beside it does the same for PowerShell and cmd.
+root="$(cd "$(dirname "$0")/.." && pwd)"
+
+if ! command -v uv >/dev/null 2>&1; then
+    printf '{\n  "ok": false,\n  "error": "%s"\n}\n' "course-copilot needs uv to run, and it is not installed or not on PATH. Install it from https://docs.astral.sh/uv/ and start a new shell."
+    exit 1
+fi
+
+exec uv run --quiet --project "$root" course "$@"
