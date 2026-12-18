@@ -108,7 +108,7 @@ types:
 
 Nothing is stored twice. A file's path under `text/` gives its id (`text/why-we-sample.md` is `why-we-sample`), its first `# heading` gives its title, and its place in the outline gives its order. So a file's metadata block gives its `type`, plus any other fields the course wants, such as a graded file's `assessment`.
 
-Every file in `text/` is part of the course, except drafts. A draft, `text/<id>.draft.md`, is work in progress: nothing lists it or links to it, and `course validate` checks it for errors but not for blanks. New content and revisions are written in a draft (`course draft start <id>` copies the file) and put in place with `course draft accept <id>`, once `course draft diff <id>` shows what changes. A file with nothing under its heading is a placeholder, and one whose metadata has `imported.pending` is a stub waiting for material; neither needs its required fields yet.
+Every file in `text/` is part of the course, except drafts. A draft, `text/<id>.draft.md`, is work in progress: nothing lists it or links to it, and `course validate` checks it for errors but not for blanks. New content and revisions are written in a draft (`course draft start <id>` copies the file) and put in place with `course draft accept <id>`, once `course draft diff <id>` shows what changes. A file with nothing under its heading is a placeholder, and one whose metadata has `pending` is a stub waiting for material; neither needs its required fields yet.
 
 The tool checks a course against what it declares, nothing more, and grades what it finds. Errors break the structure it relies on: a missing metadata block, an undeclared type. Warnings are gaps a course fills in as it goes: required fields still blank, links to files that do not exist yet, a title written two ways, files in no unit of the outline. `course validate` fails on errors, and on warnings too with `--strict`.
 
@@ -159,7 +159,7 @@ uv tool install --editable .
 | `draft list` | Every draft, the file it is a draft of, and whether the course has that file yet |
 | `adopt SOURCE... --type T [--unit U \| --after ID] [--move]` | Bring existing files or folders into the course: markdown as it is, slides, PDF, Word, HTML and text converted; a folder becomes a unit |
 | `adopt CAPTIONS --type T --recording URL` | Bring in a recorded lecture as a timed transcript from its SRT or WebVTT captions, each section linked to that moment of the recording |
-| `adopt - --type T --origin O --via V` | Bring in content piped as markdown, read by something the tool cannot use itself |
+| `adopt - --type T --origin URL` | Bring in content piped as markdown, written out from a source the tool cannot read itself, with the URL it came from |
 | `convert FILE [--to OUT]` | Read a file as markdown without adding it anywhere |
 | `convert FILE --pdf OUT` | Render a slide deck or Word file to PDF, to look at its pages (needs LibreOffice) |
 | `links [ID] [--ref REF]` | Show what links to what, in both directions, and which files cite a reference |

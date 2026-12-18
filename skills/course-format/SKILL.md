@@ -12,7 +12,7 @@ Instructors organise courses differently, so each course declares its own format
 - `style.md`: how the instructor writes, and under "Kinds of file" only the kinds this course builds differently from the conventions, each with its sections in order.
 - The outline in `index.md`: how the course is divided (by week, unit, module or day) is the units of its outline, not a setting; see the `course-outline` skill.
 
-This skill needs a course repo: a folder with `course.yaml` at its root or above it. If there is none, set one up with the `course-onboarding` skill; do not write `course.yaml` or `style.md` by hand into a folder that is not a course.
+It needs a course repo; outside one, offer `course-onboarding` instead.
 
 ## Changing the format
 

@@ -218,7 +218,13 @@ def add(type_name: str | None, title: str | None, outline_file, unit: str | None
       - title: Week 1
         items:
           - {type: lecture, title: Why we sample, objectives: [...]}   # other keys are its metadata
-          - {type: lab, source: "Week 1/lab1.docx", when: week 1 Fri}  # its text taken from a file
+          - type: lab                                                  # its text taken from a file
+            source: "Week 1/lab1.docx"
+            when: week 1 Fri
+            items:                                                     # files that go with it
+              - {type: document, source: "Week 1/lab1-solutions.pdf"}
+          - {type: lecture, source: notes/guest.md, url: "https://..."}  # written out by you, with its URL
+          - {type: assignment, title: Midterm, pending: what is needed}  # a stub: not readable yet
           - file: syllabus                                             # a file the course has
     A `source` can be markdown, slides, PDF, Word, HTML, text or captions, and its title is used
     when the item gives none; this is how an existing course comes in with one call. Units the
@@ -264,7 +270,8 @@ def adopt(sources: tuple[Path, ...], type_name: str, unit: str | None, after: st
     the outline holding what is in it in name order. Markdown keeps its text and any metadata
     it has. Slides, PDFs, Word documents, web pages and plain text are converted to markdown;
     the original is kept under raw/ and its pictures under media/. Links between the sources
-    are rewritten, and a folder's other files go under media/. A caption file (.srt, .vtt)
+    are rewritten. A folder's README.md or index.md becomes a document at the start of its
+    unit, and its other files go under media/. A caption file (.srt, .vtt)
     becomes a timed transcript; give --recording to link each section to its moment.
 
     For anything else, whoever could read it writes it out as markdown, and that comes in

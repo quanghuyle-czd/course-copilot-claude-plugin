@@ -20,7 +20,10 @@ This repo is the tool, not a course. It is a Claude Code plugin (skills and hook
   - `frontmatter.py`, `markdown.py`, `ids.py`: metadata blocks, links and id slugs.
   - `outline.py`: reads and writes the outline, a course's files in units in its `index.md` with when tags, `topics` on units, items and parts, and each graded file's `assessment`; it checks only that files and pages exist and the shape is right, and leaves what a when, a topic or an assessment says to the conventions. It also derives, never stores, the `week` of a when or a due `at` ("week N", or a date counted from the course's `starts` detail).
   - `convert/`: reading other formats as markdown, for `course adopt`, `course add --from` and `course convert`. `parse.py` converts a file, `pages.py` tidies a PDF's pages, `glyphs.py` turns symbol-font codes and styled math letters into characters, `images.py` keeps pictures as PNG or JPG, `transcript.py` turns captions into a timed transcript, and `render.py` makes PDFs of decks and Word files with LibreOffice where it is installed.
-  - `sources/`: placeholder for source-of-truth adapters.
+
+## Used by the library tool
+
+The tool that collects references into the reference library imports this package rather than copying it, so a reference keeps the same format as a course. Keep these importable under the same names, and change them only with that tool in mind: `assessment`, `frontmatter`, `errors`, `ids`, `markdown`'s link and fence helpers, `outline`'s reading, checking and writing, and from `convert`, `Document`, `ConvertError`, `parse.parse_file`, `parse.web_page_markdown`, `render`, `images`, `transcript` and `glyphs`. Names starting with `_` are private and may change.
 
 ## Principles
 

@@ -63,14 +63,13 @@ If the user has a course to bring in, follow "Import an existing course". Otherw
 Material can be in any format and live anywhere. Treat every item in one of three ways, and decide which before importing anything:
 
 1. **The tool converts it.** Markdown, text, HTML, PDF, PowerPoint and Word files (and EPUB, for reading). Pass the file to the tool; it converts it and keeps the original.
-2. **You can read it, the tool cannot.** A document in a connected service, a page behind a login you have a tool for, a scan or picture you can look at, text the user pastes. You are the converter: write its content out as markdown and pass that to the tool with where it came from and what read it (`--origin`, `--via`, or `imported: {from, by}` in a plan). Transcribe; do not summarise, tidy or improve. Where something could not be carried over, say so in place with a comment, for example `<!-- not carried over: two figures and an embedded video -->`.
-3. **Nobody can read it yet.** No access, a format with no reader, a recording with no transcript. (A recording with a caption file is readable: the tool converts SRT and WebVTT, linked to the recording by its URL; see the `course-outline` skill.) Never drop it. Create a stub for it that records where it is and what is needed (`imported: {from, pending}`), so the outline is complete and the gap is visible.
+2. **You can read it, the tool cannot.** A document in a connected service, a page behind a login you have a tool for, a scan or picture you can look at, text the user pastes. You are the converter: write its content out as markdown and pass that to the tool with the URL it came from (`--origin`, or `url` on the item in a plan), never with what read it. Transcribe; do not summarise, tidy or improve. Where something could not be carried over, say so in place with a comment, for example `<!-- not carried over: two figures and an embedded video -->`.
+3. **Nobody can read it yet.** No access, a format with no reader, a recording with no transcript. (A recording with a caption file is readable: the tool converts SRT and WebVTT, linked to the recording by its URL; see the `course-outline` skill.) Never drop it. Create a stub for it that records where it is and what is needed (`url` and `pending`), so the outline is complete and the gap is visible.
 
 Rules that hold throughout:
 
 - Show the inventory before acting: each item, its role, which of the three ways applies, and what it will become. Nothing is skipped silently.
 - Use whatever tools and connectors this session has; this skill does not name any. If something is unreachable, say what would make it readable (connecting a service, exporting files, sharing access) and let the user choose between that and a stub.
-- Notes on particular platforms are under `sources/` in this skill's folder: what each one shows, how to read it without changing anything, and how it maps to a course. Read the matching one before starting. So far: `sources/coursera.md`.
 - Do not ask the user to convert by hand anything you can read yourself.
 - To read a file that informs the course but is not a content file, such as an old syllabus, use `course convert <file>`.
 - Know what you can see. A PDF or a picture you can look at as well as read. A slide deck or Word file reaches you only as converted text, with its pictures saved separately, so anything drawn on a slide from shapes is invisible until there is a PDF of it. When how something looks matters, make the PDF (`course convert <file> --pdf <path>`) or ask for one.
@@ -93,27 +92,7 @@ If there is nothing of the instructor's to read, ask the tone questions from the
 1. **Inventory.** List what there is by kind: lectures, labs, assignments, readings, exams, syllabus, schedule. Note anything that does not belong to one teaching unit.
 2. **Work out the format** from the material, not from a preset: how the course is divided (weeks, units, modules), what kinds of piece it has, and which sections recur within each kind. Propose the units of the outline, `types`, and for each type the sections it has where they differ from the conventions (`course conventions --section "Kinds of file"`), and get the user's agreement before creating anything.
 3. **Create the repo.** `course init . --title "<title>" --preset semester` (or the closest preset), then change `course.yaml` to the agreed types, naming them after the kinds in `course conventions --section "Kinds of file"` where one fits, and list under "Kinds of file" in `style.md` only the kinds whose sections differ from the conventions' (see the `course-format` skill).
-4. **Import the content in one call.** Write a plan and pass it to `course add --from <plan file>`. It is the outline `course organize` takes, with each new item naming its type and, with `source`, the file its text comes from; paths are relative to the folder the command runs in.
-
-   ```yaml
-   units:
-     - title: Week 1. Sampling
-       items:
-         - {type: lecture, source: "Week 1/Lecture 01.pptx", title: Why we sample, when: week 1 Mon}
-         - type: lab
-           source: "Week 1/lab1.docx"
-           items:                                # files that go with it, listed under it
-             - {type: document, source: "Week 1/lab1-solutions.pdf"}
-         - type: lecture                         # read through a connector and written out by you
-           source: scratch/guest-talk.md
-           url: "<its URL>"
-         - type: assignment                      # could not be read: a stub that says why
-           title: Midterm project
-           url: "<its URL, if it has one>"
-           pending: "<what is needed>"            # where it is, if not online, goes in its text
-   ```
-
-   A title is taken from the source when the item gives none. Add metadata the type requires, such as `objectives`, if the material states it; do not invent it. Give `when` (the course's own words, or a date) where the material says when something happens, and `topics` where it says what a unit or file teaches. The plan is checked as a whole, and nothing is created if any item is wrong. Converted files keep their original under `raw/<id>/` and their pictures under `media/<id>/`, and each result lists the pictures pulled out of it.
+4. **Import the content in one call** with `course add --from <plan>` (its `--help` shows the plan's form): each item names its `type` and the `source` file its text comes from. Material you wrote out yourself is a `source` in a scratch folder with its `url`; what could not be read is an item with a `title`, its `url` if it has one, and `pending` saying what is needed. Give `when`, `topics` and required metadata such as `objectives` only where the material states them; do not invent them.
 5. **Stubs for the rest.** Imported material goes straight into the course, not into drafts: it is the course as taught. What could not be brought in yet is a stub with `pending` and, if it is online, `url` (step 2). Metadata and text say where material came from, never how you fetched or converted it: no connector, browser or tool names, in comments either.
 6. **Bring in the course-wide documents.** Read the old syllabus and schedule (`course convert`), and write them as `text/syllabus.md` and `text/schedule.md` (type `document`), which the preset already lists under "Course-wide" in the outline. Link the schedule's rows to the imported files. Record what they state as facts (institution, code, term, first day as `starts`, weeks, grading, tools) in `details` in `course.yaml`, in the reference library's fields.
 7. **Describe the course.** Fill in `context.md`, in the profile's sections (`course conventions --section "A course's context"`: description, at a glance, learning outcomes, schedule, units, works used, audience and tone, sources and gaps), from the syllabus and the material, and ask the user to correct it.

@@ -1,6 +1,6 @@
 [project]
 name = "course-copilot"
-version = "0.3.0"
+version = "0.3.1"
 description = "A small harness for building courses with coding agents: one repo per course."
 readme = "README.md"
 license = "MIT"
