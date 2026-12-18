@@ -1,23 +1,21 @@
-"""Convert a source file or web page to markdown. Heavy libraries are imported only when used."""
+"""Convert a file to markdown. Heavy libraries are imported only when used."""
 
 import hashlib
 import json
 import math
 import posixpath
 import re
-import urllib.request
 import zipfile
-import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
-from urllib.parse import unquote, urljoin, urlsplit
+from urllib.parse import unquote, urljoin
 from xml.etree import ElementTree
 
 from course_copilot import frontmatter
 from course_copilot.markdown import fenced_lines, link_target
-from course_copilot.refs import RefsError, glyphs, images, pages as page_text
-from course_copilot.refs.split import first_heading
-from course_copilot.refs.store import MIN_FIGURE_BYTES, Document
+from course_copilot.convert import ConvertError, glyphs, images, pages as page_text
+from course_copilot.markdown import first_heading
+from course_copilot.convert import MIN_FIGURE_BYTES, Document
 
 TEXT_SUFFIXES = {".md", ".markdown", ".txt"}
 HTML_SUFFIXES = {".html", ".htm"}
@@ -30,59 +28,11 @@ MAX_CODE_BYTES = 200_000  # beyond this a data file is a dataset, not text worth
 DATABASE_SUFFIXES = {".db", ".sqlite", ".sqlite3", ".duckdb"}  # read when the bytes are SQLite's; named otherwise
 SUPPORTED_SUFFIXES = (TEXT_SUFFIXES | HTML_SUFFIXES | {".pdf", ".epub", ".pptx", ".docx", ".ipynb"} | DATABASE_SUFFIXES
                       | set(CODE_LANGUAGES))
-# Fetched and unpacked, then added as a folder is: an archive of a course's code or handouts.
-ARCHIVE_SUFFIXES = {".zip", ".tar", ".gz", ".tgz"}
-MAX_ARCHIVE_BYTES = 50 * 1024 * 1024
-MAX_UNPACKED_BYTES = 4 * MAX_ARCHIVE_BYTES  # what a tar or gzip may unpack to, so a small one cannot fill the disk
-
-MAX_PAGE_BYTES = 20 * 1024 * 1024
-MAX_FILE_BYTES = 200 * 1024 * 1024
-_CONTENT_TYPES = {
-    "text/html": ".html",
-    "application/xhtml+xml": ".html",
-    "application/pdf": ".pdf",
-    "application/epub+zip": ".epub",
-    "application/vnd.openxmlformats-officedocument.presentationml.presentation": ".pptx",
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
-    "text/markdown": ".md",
-    "text/x-markdown": ".md",
-    "text/plain": ".txt",
-    "text/csv": ".csv",
-    "application/sql": ".sql",
-    "text/x-sql": ".sql",
-    "text/x-java-source": ".java",
-    "text/x-java": ".java",
-    "text/x-python": ".py",
-    "application/json": ".json",
-    "application/x-ipynb+json": ".ipynb",
-    "application/zip": ".zip",
-    "application/vnd.sqlite3": ".db",
-    "application/x-sqlite3": ".db",
-    "application/gzip": ".gz",
-    "application/x-gzip": ".gz",
-    "application/x-tar": ".tar",
-    "application/x-gtar": ".tar",
-    "application/x-compressed-tar": ".tgz",
-    "application/x-zip-compressed": ".zip",
-}
-_VAGUE_TYPES = ("text/plain", "application/octet-stream", "binary/octet-stream")
-MEDIA_HELP = (
-    "{url} is a video or audio recording, so its page holds no text worth keeping. Add it as a link instead: "
-    '`course refs link "{url}" --kind video --title "<title>"`, with `--transcript <file>` if you have one.'
-)
 _EPUB_NS = {
     "c": "urn:oasis:names:tc:opendocument:xmlns:container",
     "opf": "http://www.idpf.org/2007/opf",
     "dc": "http://purl.org/dc/elements/1.1/",
 }
-
-
-MAX_PAGE_IMAGES = 40
-MAX_IMAGE_BYTES = 10 * 1024 * 1024
-_IMAGE_TYPES = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp",
-                "image/svg+xml": "svg"}
-_IMAGE = re.compile(r"!\[([^\]]*)\]\(\s*(?:<([^>]+)>|([^)\s]+))[^)]*\)")
-_HEADING_LINE = re.compile(r"^#{1,6}[ \t]+(.+?)[ \t#]*$", re.MULTILINE)
 
 
 class _Pictures:
@@ -133,14 +83,6 @@ def doc_path(rel: str) -> str:
     return rel if rel.lower().endswith(".md") else f"{rel}.md"
 
 
-def _page_title(title: str | None) -> str | None:
-    """A page's own title, without the site and section names a browser tab adds: "Syllabus | Stats | MIT" is "Syllabus"."""
-    if not title or " | " not in title:
-        return title
-    first = title.split(" | ", 1)[0].strip()
-    return first if re.search(r"\w", first) else title
-
-
 def _clean(value: object) -> str | None:
     text = str(value).strip() if value is not None else ""
     return text or None
@@ -152,10 +94,10 @@ def media_link(rel: str, media_base: str | None) -> str:
 
 
 def parse_file(path: Path, rel: str, media_base: str | None = None) -> Parsed:
-    """Convert one local file. `rel` is its path inside the reference.
+    """Convert one local file. `rel` is its path as the text should name it.
 
     `media_base` replaces the start of the links to any pictures pulled out of the file,
-    for a caller that keeps them somewhere other than the library's media/ folder.
+    for a caller that keeps them somewhere other than media/.
     """
     parsed = _parse_any(path, rel, media_base)
     for document in parsed.documents:
@@ -189,18 +131,18 @@ def _parse_any(path: Path, rel: str, media_base: str | None) -> Parsed:
     if head.startswith(_SQLITE_MAGIC):
         return _parse_sqlite(path, rel)
     if what := binary_kind(head):
-        raise RefsError(f"{path.name} is {what}, which nothing here can read as text; describe it in the reference's "
-                        f"notes or record it as material the library does not hold")
+        raise ConvertError(f"{path.name} is {what}, which nothing here can read as text; describe it in "
+                           f"markdown instead")
     if suffix in DATABASE_SUFFIXES:
-        raise RefsError(f"{path.name} is not a SQLite database, whatever its name says, nor a kind of database this "
-                        f"tool can name; record it as material the library does not hold")
+        raise ConvertError(f"{path.name} is not a SQLite database, whatever its name says, nor a kind of database this "
+                           f"tool can name; describe it in markdown instead")
     if instead := unconvertible(path.name):
-        raise RefsError(f"{path.name} is {instead}")
-    raise RefsError(f"{path.name}: unsupported file type (supported: {', '.join(sorted(SUPPORTED_SUFFIXES))})")
+        raise ConvertError(f"{path.name} is {instead}")
+    raise ConvertError(f"{path.name}: unsupported file type (supported: {', '.join(sorted(SUPPORTED_SUFFIXES))})")
 
 
 # ---- databases -------------------------------------------------------------------------
-# Written as the library's workflow script hold_large.py writes them, so a database read either way reads the same.
+# A small database is held whole as SQL; a large one as its schema and first rows.
 
 _SQLITE_MAGIC = b"SQLite format 3\x00"
 DATABASE_TEXT_BYTES = MAX_CODE_BYTES  # a database whose SQL would be longer is held as its schema and first rows
@@ -264,7 +206,7 @@ def _parse_sqlite(path: Path, rel: str) -> Parsed:
                     if len(text.encode()) <= DATABASE_TEXT_BYTES:
                         break
     except sqlite3.Error as exc:
-        raise RefsError(f"{path.name}: cannot read this SQLite database ({exc})") from exc
+        raise ConvertError(f"{path.name}: cannot read this SQLite database ({exc})") from exc
     parsed = _fenced(text, rel, "sql")
     parsed.documents[0].meta = {"held": held}
     if held != "whole":
@@ -275,8 +217,7 @@ def _parse_sqlite(path: Path, rel: str) -> Parsed:
 
 
 # ---- Jupyter notebooks ----------------------------------------------------------------
-# Written as the library's workflow script nb2md.py writes them, so a notebook read either way reads the same; the
-# one difference is that pictures it can keep are kept under media/ instead of only being named.
+# Cells in order, code fenced in the notebook's language, outputs cut when long; pictures it can keep go under media/.
 
 NOTEBOOK_OUTPUT_LINES = 40  # an output longer than this is cut, with a note of how much was left out
 _NOTEBOOK_PICTURE = re.compile(r"!\[([^\]]*)\]\((attachment:[^)]*|data:image/[^)]*|embedded image omitted)\)")
@@ -325,9 +266,9 @@ def _parse_notebook(path: Path, rel: str, media_base: str | None) -> Parsed:
         cells = notebook.get("cells", [])
         metadata = notebook.get("metadata") or {}
     except (ValueError, AttributeError) as exc:
-        raise RefsError(f"{path.name}: not a readable Jupyter notebook ({exc})") from exc
+        raise ConvertError(f"{path.name}: not a readable Jupyter notebook ({exc})") from exc
     if not isinstance(cells, list):
-        raise RefsError(f"{path.name}: not a readable Jupyter notebook (it has no list of cells)")
+        raise ConvertError(f"{path.name}: not a readable Jupyter notebook (it has no list of cells)")
     language = ((metadata.get("kernelspec") or {}).get("language")
                 or (metadata.get("language_info") or {}).get("name") or "python")
     pictures = _Pictures(media_link(rel, media_base))
@@ -430,8 +371,8 @@ def _parse_code(path: Path, rel: str, suffix: str) -> Parsed:
     if size > MAX_CODE_BYTES and suffix in (".csv", ".tsv"):
         return _sample_table(path, rel, suffix)
     if size > MAX_CODE_BYTES:
-        raise RefsError(f"{path.name} is {size // 1000} KB, more than {MAX_CODE_BYTES // 1000} KB: a dataset or generated "
-                        f"file rather than text worth searching; record it as material the library does not hold")
+        raise ConvertError(f"{path.name} is {size // 1000} KB, more than {MAX_CODE_BYTES // 1000} KB: a dataset or generated "
+                           f"file rather than text worth reading; describe it in markdown instead")
     return _fenced(path.read_text(encoding="utf-8", errors="replace"), rel, CODE_LANGUAGES.get(suffix, suffix.lstrip(".")))
 
 
@@ -782,7 +723,7 @@ def _parse_pdf(path: Path, rel: str, media_base: str | None = None) -> Parsed:
     try:
         reader = PdfReader(str(path))
         if reader.is_encrypted and not reader.decrypt(""):
-            raise RefsError(f"{path.name}: the PDF is password-protected; save an unprotected copy and add that")
+            raise ConvertError(f"{path.name}: the PDF is password-protected; save an unprotected copy and add that")
         read: list[page_text.Page] = []
         landscape = 0
         pictures = _Pictures(media_link(rel, media_base))
@@ -830,12 +771,12 @@ def _parse_pdf(path: Path, rel: str, media_base: str | None = None) -> Parsed:
         info = reader.metadata
         title = _clean(info.title) if info else None
         author = _clean(info.author) if info else None
-    except RefsError:
+    except ConvertError:
         raise
     except Exception as exc:
-        raise RefsError(f"{path.name}: cannot read this PDF ({exc})") from exc
+        raise ConvertError(f"{path.name}: cannot read this PDF ({exc})") from exc
     if not pages:
-        raise RefsError(f"{path.name}: no extractable text; it is probably a scanned PDF. "
+        raise ConvertError(f"{path.name}: no extractable text; it is probably a scanned PDF. "
                         f"Run OCR on it and add the result, or add its text as a markdown file")
     documents = [Document(doc_path(rel), "\n\n".join(pages), title=title or path.stem, source=rel, meta=tidied or None)]
     return Parsed(documents, title=title, author=author, media=pictures.media)
@@ -951,9 +892,9 @@ def _parse_epub(path: Path, rel: str) -> Parsed:
             title = _clean(opf.findtext(".//dc:title", namespaces=_EPUB_NS))
             author = _clean(opf.findtext(".//dc:creator", namespaces=_EPUB_NS))
     except (zipfile.BadZipFile, KeyError, AttributeError, ElementTree.ParseError) as exc:
-        raise RefsError(f"{path.name}: not a readable EPUB ({exc})") from exc
+        raise ConvertError(f"{path.name}: not a readable EPUB ({exc})") from exc
     if not documents:
-        raise RefsError(f"{path.name}: no readable chapters found")
+        raise ConvertError(f"{path.name}: no readable chapters found")
     return Parsed(documents, title=title, author=author)
 
 
@@ -964,10 +905,6 @@ def _table(table) -> str:
     lines = ["| " + " | ".join(rows[0]) + " |", "|" + " --- |" * len(rows[0])]
     lines += ["| " + " | ".join(row) + " |" for row in rows[1:]]
     return "\n".join(lines)
-
-
-def _plural(count: int, noun: str) -> str:
-    return f"{count} {noun}" + ("" if count == 1 else "s")
 
 
 _DOCX_NS = {
@@ -1005,11 +942,11 @@ def _parse_docx(path: Path, rel: str, media_base: str | None = None) -> Parsed:
                 title = _clean(core.findtext("dc:title", namespaces=_DOCX_NS))
                 author = _clean(core.findtext("dc:creator", namespaces=_DOCX_NS))
     except Exception as exc:
-        raise RefsError(f"{path.name}: cannot read this Word document ({exc})") from exc
+        raise ConvertError(f"{path.name}: cannot read this Word document ({exc})") from exc
 
     markdown, _ = html_to_markdown(html)
     if not markdown:
-        raise RefsError(f"{path.name}: the document has no text")
+        raise ConvertError(f"{path.name}: the document has no text")
     name = title or first_heading(markdown) or path.stem
     # Its pictures are where the document has them, so they are figures already.
     return Parsed([Document(doc_path(rel), markdown, title=name, source=rel)], title=title, author=author, media=found)
@@ -1092,40 +1029,15 @@ def _parse_pptx(path: Path, rel: str, media_base: str | None = None) -> Parsed:
         title = _clean(deck.core_properties.title)
         author = _clean(deck.core_properties.author)
     except Exception as exc:
-        raise RefsError(f"{path.name}: cannot read this slide deck ({exc})") from exc
+        raise ConvertError(f"{path.name}: cannot read this slide deck ({exc})") from exc
 
     if not slides:
-        raise RefsError(f"{path.name}: the deck has no slides")
+        raise ConvertError(f"{path.name}: the deck has no slides")
     name = title or path.stem
     # Recorded so that a slide can be matched to its page in a PDF of the deck, which may omit hidden slides.
     counts = {"slides": len(slides), **({"hidden_slides": hidden} if hidden else {})}
     documents = [Document(doc_path(rel), "\n\n".join(slides), title=name, source=rel, meta=counts)]
     return Parsed(documents, title=title, author=author, media=pictures.media)
-
-
-@dataclass
-class Fetched:
-    """What a URL returned: a web page, or a file of one of the supported types."""
-
-    url: str
-    data: bytes
-    suffix: str  # ".html" for a web page, otherwise the kind of file, such as ".pdf"
-    charset: str = "utf-8"
-
-    def text(self) -> str:
-        try:
-            return self.data.decode(self.charset, errors="replace")
-        except LookupError:
-            return self.data.decode("utf-8", errors="replace")
-
-    def file_name(self) -> str:
-        """A safe name to store a downloaded file under, taken from the end of the URL."""
-        name = re.sub(r"[^\w. -]", "_", posixpath.basename(unquote(urlsplit(self.url).path))).strip(" .")
-        if not name:
-            name = "download"
-        if self.suffix in ARCHIVE_SUFFIXES and posixpath.splitext(name)[1].lower() in ARCHIVE_SUFFIXES:
-            return name  # what an archive holds is told by its bytes: x.tgz sent as application/gzip stays x.tgz
-        return name if name.lower().endswith(self.suffix) else f"{name}{self.suffix}"
 
 
 # Formats no converter here reads, named by their extension (servers often send them under a wrong type, such as a
@@ -1142,177 +1054,3 @@ _UNCONVERTIBLE = {
 def unconvertible(name: str) -> str | None:
     """What to do instead, for a file whose extension names a format nothing here reads."""
     return _UNCONVERTIBLE.get(posixpath.splitext(name)[1].lower())
-
-
-_GZIP_MAGIC = b"\x1f\x8b"
-# Asked for so that a server compresses only in ways `_decoded` can undo; some (the Wayback Machine) compress anyway.
-_HEADERS = {"User-Agent": "course-copilot", "Accept-Encoding": "gzip, deflate"}
-
-
-def archive_kind(head: bytes) -> str | None:
-    """'zip', 'gzip' or 'tar' for an archive, told by its first 512 bytes rather than by a name that may lie."""
-    if head.startswith(b"PK\x03\x04") or head.startswith(b"PK\x05\x06"):
-        return "zip"
-    if head.startswith(_GZIP_MAGIC):
-        return "gzip"
-    if head[257:262] == b"ustar":
-        return "tar"
-    return None
-
-
-def gunzip(data: bytes, limit: int, name: str) -> bytes:
-    """A gzip file's contents, refused when they would unpack to more than `limit` bytes."""
-    try:
-        out = zlib.decompressobj(zlib.MAX_WBITS | 16).decompress(data, limit + 1)
-    except zlib.error as exc:
-        raise RefsError(f"{name} is not a readable gzip file ({exc})") from exc
-    if len(out) > limit:
-        raise RefsError(f"{name} unpacks to more than {limit // (1024 * 1024)} MB: a dataset, not a course's code or "
-                        f"handouts; record it as material the library does not hold")
-    return out
-
-
-def gzip_name(data: bytes) -> str | None:
-    """The file name a gzip file records for what it holds, if it records one."""
-    if len(data) < 10 or not data.startswith(_GZIP_MAGIC) or not data[3] & 0x08:
-        return None
-    at = 10
-    if data[3] & 0x04:  # an extra field comes first
-        at += 2 + int.from_bytes(data[10:12], "little")
-    end = data.find(b"\0", at)
-    name = data[at:end].decode("latin-1") if end > at else ""
-    return posixpath.basename(name.replace("\\", "/")) or None
-
-
-def _decoded(data: bytes, encoding: str | None, limit: int, url: str, sniff: bool = True) -> bytes:
-    """A response body with its Content-Encoding undone, no more than `limit` + 1 bytes of it.
-
-    A body that starts as gzip does is unpacked even when the server did not say so: none of the
-    formats read here starts that way, so it can only be a compressed copy of one.
-    """
-    codings = [c.strip().lower() for c in (encoding or "").split(",") if c.strip().lower() not in ("", "identity")]
-    if not codings and sniff and data.startswith(_GZIP_MAGIC):
-        codings = ["gzip"]
-    for coding in reversed(codings):  # codings are listed in the order they were applied
-        if coding in ("gzip", "x-gzip"):
-            if not data.startswith(_GZIP_MAGIC):
-                continue  # labelled but not compressed: some servers say gzip about a plain body
-            attempts = [zlib.MAX_WBITS | 16]
-        elif coding == "deflate":
-            attempts = [zlib.MAX_WBITS, -zlib.MAX_WBITS]  # zlib-wrapped as the standard says, or raw as some send it
-        else:
-            raise RefsError(f"cannot fetch {url}: it came compressed as {coding!r}, which cannot be unpacked here")
-        for wbits in attempts:
-            try:
-                unpacker = zlib.decompressobj(wbits)
-                data = unpacker.decompress(data, limit + 1)
-                break
-            except zlib.error as exc:
-                error = exc
-        else:
-            raise RefsError(f"cannot fetch {url}: its {coding} compression is damaged ({error})")
-    return data
-
-
-def fetch(url: str) -> Fetched:
-    """Download a web page or a supported file. Only called for http and https URLs."""
-    request = urllib.request.Request(url, headers=_HEADERS)
-    try:
-        with urllib.request.urlopen(request, timeout=60) as response:
-            content_type = response.headers.get_content_type()
-            if content_type.startswith(("video/", "audio/")):
-                raise RefsError(MEDIA_HELP.format(url=url))
-            suffix = _CONTENT_TYPES.get(content_type)
-            # Many servers send files as plain text or as unnamed bytes; then the URL says what it is.
-            named = posixpath.splitext(urlsplit(response.geturl()).path)[1].lower()
-            if content_type in _VAGUE_TYPES and named in (SUPPORTED_SUFFIXES | ARCHIVE_SUFFIXES) - HTML_SUFFIXES:
-                suffix = named
-            if named == ".ipynb" and suffix == ".json":
-                suffix = named  # a notebook is JSON, and often served as such
-            if (instead := unconvertible(urlsplit(response.geturl()).path)) and suffix in (None, ".txt"):
-                raise RefsError(f"{url} is {instead}")
-            if suffix is None:
-                raise RefsError(
-                    f"{url} is {content_type}, which cannot be converted to text "
-                    f"(supported: web pages and {', '.join(sorted(SUPPORTED_SUFFIXES))} files)"
-                )
-            archive = suffix in ARCHIVE_SUFFIXES
-            limit = MAX_PAGE_BYTES if suffix == ".html" else MAX_ARCHIVE_BYTES if archive else MAX_FILE_BYTES
-            # A .gz file is the gzip itself, kept packed for the archive reader; only a page sent packed is unpacked.
-            data = _decoded(response.read(limit + 1), response.headers.get("Content-Encoding"), limit, url,
-                            sniff=not archive)
-            charset = response.headers.get_content_charset() or "utf-8"
-    except (OSError, ValueError) as exc:  # URLError and timeouts are both OSError
-        raise RefsError(f"cannot fetch {url}: {exc}") from exc
-    if len(data) > limit:
-        raise RefsError(f"{url} is larger than {limit // (1024 * 1024)} MB; download it and add it by path instead")
-    return Fetched(url, data, suffix, charset)
-
-
-def parse_web_page(html: str, url: str) -> Parsed:
-    """Keep the main content of a fetched page and drop navigation and other chrome."""
-    import warnings
-
-    with warnings.catch_warnings():
-        # Its HTTP client warns about optional proxy support we never use; keep stderr clean.
-        warnings.simplefilter("ignore")
-        import trafilatura
-
-    # The page's own structure first: headings, links, lists and code are what a reader navigates by.
-    markdown, page_title = web_page_markdown(html, url)
-    info = trafilatura.extract_metadata(html, default_url=url)
-    title = (_clean(info.title) if info else None) or page_title
-    author = _clean(info.author) if info else None
-    if len(markdown) < 200:  # the page's layout hid its content from us; let trafilatura look for it
-        extracted = trafilatura.extract(html, url=url, output_format="markdown", include_tables=True,
-                                        include_links=True, include_images=True, favor_recall=True)
-        if extracted and len(extracted) > len(markdown):
-            markdown = extracted
-    title = _page_title(title or first_heading(markdown or ""))
-    document = Document("page.md", glyphs.plain_math(markdown or ""), title=title, source="page.html", url=url)
-    return Parsed([document], title=title, author=author)
-
-
-def fetch_image(url: str) -> tuple[bytes, str] | None:
-    """Download one picture from a web page. Returns its bytes and file extension, or None if it is not one."""
-    request = urllib.request.Request(url, headers=_HEADERS)
-    try:
-        with urllib.request.urlopen(request, timeout=20) as response:
-            ext = _IMAGE_TYPES.get(response.headers.get_content_type())
-            data = _decoded(response.read(MAX_IMAGE_BYTES + 1), response.headers.get("Content-Encoding"),
-                            MAX_IMAGE_BYTES, url)
-    except (OSError, ValueError, RefsError):
-        return None
-    return (data, ext) if ext and len(data) <= MAX_IMAGE_BYTES else None
-
-
-def keep_page_images(parsed: Parsed, url: str, name: str, fetch=fetch_image) -> None:
-    """Download the pictures a web page shows and point the page's text at the saved copies.
-
-    A picture that cannot be fetched keeps its original address. `name` is what the page's
-    files are called, so pictures from several pages of one reference do not collide.
-    """
-    document = parsed.documents[0]
-    base = media_link(document.path, None)
-    saved: dict[str, tuple[str, bytes]] = {}
-    local: dict[str, str] = {}
-    for match in _IMAGE.finditer(document.markdown):
-        target = match.group(2) or match.group(3)
-        if target in local or len(saved) >= MAX_PAGE_IMAGES or target.startswith("data:"):
-            continue
-        fetched = fetch(urljoin(url, target))
-        if fetched is None:
-            continue
-        data, ext = fetched
-        image = images.viewable(f"{name}/image-{len(saved) + 1}.{ext}", data)
-        if not images.is_viewable(*image):
-            continue  # a drawing (SVG) or a type nothing here can read: the page keeps its address
-        local[target] = base + image[0]
-        saved[local[target]] = image
-
-    def point(match: re.Match) -> str:
-        target = match.group(2) or match.group(3)
-        return f"![{match.group(1)}]({link_target(local[target])})" if target in local else match.group(0)
-
-    document.markdown = _IMAGE.sub(point, document.markdown)
-    parsed.media = list(saved.values())

@@ -101,21 +101,3 @@ def test_a_course_is_warned_but_not_stopped(tmp_path: Path):
 
     assert "warnings" not in give({"kind": "quiz", "due": [{"at": "week 1 Fri"}]})
     assert not [line for line in run("validate", "--path", str(course))["warnings"] if "assessment:" in line]
-
-
-def test_a_library_is_warned_but_can_still_be_published(tmp_path: Path):
-    source = tmp_path / "Intro Stats"
-    source.mkdir()
-    (source / "hw1.md").write_text("# HW1\n\nCount things.\n", encoding="utf-8")
-    mine, checkout = str(tmp_path / "mine"), str(tmp_path / "team")
-    run("refs", "new-library", checkout, "--title", "Team courses")
-    run("refs", "--library", mine, "add", str(source), "--kind", "course")
-    run("refs", "--library", mine, "meta", "intro-stats", "assessments=[homework]")
-    outline = {"units": [{"title": "Unit 1", "items": [{"file": "hw1.md", "assessment": {"weight": "8%"}}]}]}
-    given = run("refs", "--library", mine, "organize", "intro-stats", "-", stdin=json.dumps(outline))["warnings"]
-    assert [line.split(": ")[2].split()[0] for line in given] == ["kind", "weight"]
-
-    run("refs", "--library", mine, "share", "intro-stats", "--path", checkout)
-    checked = run("refs", "check", "--path", checkout)
-    assert checked["problems"] == [] and len(checked["warnings"]) == 2
-    assert checked["warnings"][0]["ref"] == "intro-stats" and checked["warnings"][0]["file"].endswith("hw1.md")

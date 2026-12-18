@@ -34,19 +34,6 @@ def no_office(monkeypatch):
     monkeypatch.setenv("COURSE_SOFFICE", "/nonexistent/soffice")
 
 
-@pytest.fixture(autouse=True)
-def no_shared_libraries(monkeypatch):
-    """Tests see no shared libraries, whatever plugins this machine has installed, unless they set some up."""
-    monkeypatch.setenv("COURSE_SHARED_REFS", "")
-
-
-@pytest.fixture(autouse=True)
-def no_kits(tmp_path_factory, monkeypatch):
-    """Tests see no kits but those they make: an empty own kits folder, and none from plugins."""
-    monkeypatch.setenv("COURSE_KITS_DIR", str(tmp_path_factory.mktemp("own-kits")))
-    monkeypatch.setenv("COURSE_SHARED_KITS", "")
-
-
 @pytest.fixture
 def office(tmp_path_factory, monkeypatch) -> Path:
     """A machine with LibreOffice: the stand-in above."""

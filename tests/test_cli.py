@@ -200,6 +200,16 @@ def test_init_leaves_claude_settings_it_cannot_read(tmp_path: Path):
     assert "course-copilot@cazoodle" in result["to_merge"][".claude/settings.json"]
 
 
+def test_the_cli_and_the_plugin_have_one_version():
+    import tomllib
+
+    repo = Path(__file__).parents[1]
+    plugin = json.loads((repo / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+    project = tomllib.loads((repo / "pyproject.toml").read_text(encoding="utf-8"))
+    # The CLI ships inside the plugin, so raising one version means raising the other.
+    assert project["project"]["version"] == plugin["version"]
+
+
 def test_init_refuses_an_existing_course(course: Path):
     assert "already exists" in error("init", course, "--title", "Again")
 
@@ -906,7 +916,7 @@ def test_usage_errors_are_json_like_every_other_error(built: Path):
         (["add", "lesson", "X", "--nope"], "No such option"),
         (["organize"], "Missing argument"),
         (["move", "intro"], "No such command"),  # gone: order lives in the outline
-        (["refs", "add"], "Missing argument"),
+        (["convert"], "Missing argument"),
         (["frobnicate"], "No such command"),
         (["init", built / "x", "--title", "T", "--preset", "nope"], "Invalid value"),
     ):
@@ -1127,7 +1137,7 @@ def test_a_folder_of_notes_in_subfolders_is_one_unit_and_keeps_its_attachments(b
     assert (outside["file"], outside["link"]) == ("text/events.md", "../loose-note.md")
     target = Path(os.path.relpath((notes / "loose-note.md").resolve(), (built / "text").resolve())).as_posix()
     assert other_gaps(built) == [f"text/events.md: link to '{target}' leads outside the course repo; copy what it points at "
-                           "into media/ (a library figure with `course refs use`) and link to that"]
+                           "into media/, credit it in text/credits.md, and link to that"]
 
 
 # ---- import -----------------------------------------------------------------------
@@ -1142,7 +1152,7 @@ def old_course(tmp_path_factory) -> Path:
     from PIL import Image
     from pptx import Presentation
     from pptx.util import Inches
-    from test_refs import make_pdf
+    from test_convert import make_pdf
 
     folder = tmp_path_factory.mktemp("old") / "STAT 101"
     (folder / "Week 1").mkdir(parents=True)
@@ -1364,51 +1374,6 @@ def test_content_read_some_other_way_is_piped_in_with_where_it_came_from(built: 
 # ---- figures from the library -----------------------------------------------------
 
 
-def test_a_figure_is_copied_into_the_course_with_its_source_recorded(built: Path, tmp_path_factory):
-    from test_refs import make_deck, picture
-
-    work = tmp_path_factory.mktemp("figures")
-    lib = work / "library"
-    make_deck(work / "deck.pptx")
-
-    def refs(*args) -> dict:
-        result, payload = run("refs", "--library", lib, *args)
-        assert payload["ok"] is True, payload
-        return payload
-
-    refs("add", work / "deck.pptx", "--kind", "course", "--author", "R. Fisher")
-    key = refs("search", "telephone poll landline", "--figures")["results"][0]["figure"]
-    used = refs("use", key, "--in", "intro", "--path", built)
-    assert used["asset"] == "media/figures/sampling-methods/slide-02-1.png"
-    assert (built / used["asset"]).read_bytes() == picture(seed=2)
-    # A link that works from the file it will go in, and a credit to put under it.
-    assert used["markdown"] == "![Slide 2: Bias in pictures](../media/figures/sampling-methods/slide-02-1.png)"
-    assert used["credit"] == "Source: *Sampling methods*, R. Fisher, Slide 2: Bias in pictures."
-    assert used["for"] == INTRO and used["credits_file"] == "text/credits.md"
-    assert "sampling-methods" in used["next_step"]
-
-    # Where it came from is kept in a text file a person can read, placed with the course's other documents.
-    meta, credits, title = read(built / "text" / "credits.md")
-    assert meta == {"type": "credits"} and title == "Credits"
-    assert ("| [slide-02-1.png](../media/figures/sampling-methods/slide-02-1.png) | *Sampling methods*, R. Fisher "
-            "| Slide 2: Bias in pictures |  | `sampling-methods` |") in credits
-    assert contents(built).split("### Basics")[0].endswith("- [Credits](text/credits.md)\n\n")
-
-    append(built / INTRO, f"\n{used['markdown']}\n\n{used['credit']}\n")
-    set_meta(built / INTRO, objectives=["Read a Venn diagram"])
-    report = ok("validate", "--path", built)
-    assert (report["errors"], report["warnings"]) == ([], [])
-
-    # Using it again adds no second row, and without --in the link is from the course root.
-    again = refs("use", key, "--path", built)
-    assert again["already_listed"] is True and again["markdown"].endswith("(media/figures/sampling-methods/slide-02-1.png)")
-    assert "--in" in again["note"]
-    assert (built / "text" / "credits.md").read_text(encoding="utf-8").count("slide-02-1.png") == 2  # one row: label, link
-    assert contents(built).count("text/credits.md") == 1
-    result, payload = run("refs", "--library", lib, "use", "0000000000", "--path", built)
-    assert result.exit_code == 1 and "no figure with id" in payload["error"]
-
-
 # ---- hook -------------------------------------------------------------------------
 
 
@@ -1496,10 +1461,10 @@ def test_hook_keeps_the_outline_label_in_step_with_a_retitled_file(built: Path):
 def test_every_area_reports_its_problems_the_same_way(built: Path, monkeypatch):
     # A problem from any area, raised in any command, comes back as the same JSON error.
     from course_copilot import cli
-    from course_copilot.kits import KitError
-    from course_copilot.refs import RefsError
+    from course_copilot.calendar import CalendarError
+    from course_copilot.convert import ConvertError
 
-    for raised in (KitError("a kit problem"), RefsError("a library problem")):
+    for raised in (CalendarError("a calendar problem"), ConvertError("a library problem")):
         def boom(*args, raised=raised, **kwargs):
             raise raised
 

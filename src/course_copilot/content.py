@@ -11,7 +11,7 @@ from course_copilot.errors import CourseCopilotError
 from course_copilot.ids import ID_PATTERN, slugify
 from course_copilot.markdown import with_title
 from course_copilot.model import CORE_FIELDS, Course
-from course_copilot.refs.outline import (ASSESSMENT, NOT_PLACED, Entry, Unit, as_data, as_date, check_outline,
+from course_copilot.outline import (ASSESSMENT, NOT_PLACED, Entry, Unit, as_data, as_date, check_outline,
                                          walk as walk_entries)
 from course_copilot.workspace import (CONTEXT_FILE, DRAFT_SUFFIX, HOME_FILE, MANIFEST, STYLE_FILE, TEXT_DIR, Node,
                                       Report, in_order, listed_files, own_titles, read_contents, scan, taken_ids,
@@ -157,7 +157,7 @@ def _normalize(data: object) -> object:
 
 
 def _files_with_pages(root: Path, nodes: list[Node]) -> dict[str, set[int]]:
-    from course_copilot.refs.store import page_blocks
+    from course_copilot.convert import page_blocks
 
     files: dict[str, set[int]] = {}
     for node in nodes:
@@ -255,9 +255,9 @@ def add_item(root: Path, course: Course, type_name: str, title: str, unit: str |
     root = root.resolve()
     check_type(course, type_name)
     if type_name == "calendar":
-        # A calendar is the term's dates, which nothing here can know: it comes from a kit or is written out.
-        raise ContentError("a calendar holds the term's dates: get one from a kit with `course kit apply <kit> "
-                           "--term <term>`, or write text/calendar.md with type: calendar, term, starts and ends")
+        # A calendar is the term's dates, which nothing here can know: it is written out.
+        raise ContentError("a calendar holds the term's dates: write text/calendar.md with type: calendar, term, "
+                           "starts and ends")
     if sum(map(bool, (unit, after, under))) > 1:
         raise ContentError("say where it goes with one of --unit, --after or --under")
     nodes, found = scan(root, course)

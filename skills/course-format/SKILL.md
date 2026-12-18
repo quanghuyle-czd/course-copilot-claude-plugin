@@ -1,6 +1,6 @@
 ---
 name: course-format
-description: Change how an existing course is organised, including its content types (lecture, lab, quiz, reading), the sections and required fields for each type, and its details (institution, term, first day), and save, apply or update kits of institutional documents and term calendars. Use when the format a course started with does not fit how the instructor teaches, or the user wants to reuse or update a format. To set up a new course, use the course-onboarding skill.
+description: Change how an existing course is organised, including its content types (lecture, lab, quiz, reading), the sections and required fields for each type, and its details (institution, term, first day), and its term calendar. Use when the format a course started with does not fit how the instructor teaches. To set up a new course, use the course-onboarding skill.
 ---
 
 # Course format
@@ -20,10 +20,6 @@ This skill needs a course repo: a folder with `course.yaml` at its root or above
 2. Make the change. To add a type, add it under `types` in `course.yaml` with its required fields, named after a kind in the conventions where one fits; if it is none of them, or this course builds it differently, give its sections under "Kinds of file" in `style.md`. To change how a type is laid out, edit or add its entry there; existing files are not rewritten, so offer to update them. To change how the course is divided, change the outline's units with `course organize`.
 3. Run `course validate`. Content that no longer fits the new format is reported: errors, such as a type that no longer exists, must be fixed or the format adjusted; warnings, such as a newly required field still blank, can wait until the content is drafted.
 
-## Kits
+## Term calendar
 
-Kits hold what a course is taught within: an institution's required documents and policies, a department's style, term calendars, or a whole format someone saved. `course kit list` shows those on this machine.
-
-- `course kit apply <name>` lays one over this course, keeping files the course already has unless given `--replace`. Its documents go under "Course-wide" in the outline, and a term's calendar becomes `text/calendar.md` (`--term <term>`). Do not write an institution's policies or dates from memory: if no kit has them, leave them as gaps for the user to supply.
-- `course kit save <name> --title "..."` saves this course's format as a kit: `course.yaml`, `AGENTS.md`, `style.md` and the text files of type `document`, never the content; `--include` picks other files.
-- `course kit status` shows which files from kits the course or the kit has changed since. `course kit update` takes the kit's changes where the course made none, and lists files changed on both sides under `to_merge`, each with the kit's version at `kit_file`, to merge with the user.
+`text/calendar.md` holds the term's dates in its metadata block: `term`, `starts`, `ends`, and `meets` (the days the class meets, such as `[tue, thu]`), `no_classes` (holidays and breaks, as single dates or `from`/`to` spans, each with a `name`) and `finals`. `course calendar` lays it out week by week, with the date of every meeting. Do not write an institution's dates from memory: take them from its published calendar or ask the user, and leave what is unknown as a gap.

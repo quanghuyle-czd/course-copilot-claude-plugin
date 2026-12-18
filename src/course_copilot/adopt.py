@@ -25,11 +25,11 @@ from course_copilot.content import (ContentError, check, check_type, choose_id, 
 from course_copilot.ids import slugify
 from course_copilot.markdown import relative_links, rewrite_links
 from course_copilot.model import CORE_FIELDS, Course
-from course_copilot.refs import RefsError
-from course_copilot.refs.outline import ASSESSMENT, WEEK, as_data
-from course_copilot.refs.parse import parse_file
-from course_copilot.refs.split import first_heading
-from course_copilot.refs.transcript import MEDIA_SUFFIXES, to_markdown
+from course_copilot.convert import ConvertError
+from course_copilot.outline import ASSESSMENT, WEEK, as_data
+from course_copilot.convert.parse import parse_file
+from course_copilot.markdown import first_heading
+from course_copilot.convert.transcript import MEDIA_SUFFIXES, to_markdown
 from course_copilot.workspace import MEDIA_DIR, RAW_DIR, TEXT_DIR, listed_files, scan, taken_ids
 
 MARKDOWN_SUFFIXES = (".md", ".markdown")
@@ -117,7 +117,7 @@ def _load(path: Path, recording: str | None = None) -> _Loaded:
             raise ContentError(f"{path}: {exc}") from exc
         return _Loaded(meta, body, _stated_title(meta) or first_heading(body))
     if suffix == ".epub":
-        raise ContentError(f"{path}: a book is reference material, not course content; add it with `course refs add`")
+        raise ContentError(f"{path}: a book is reference material, not course content; cite it from the reference library instead")
     if suffix in (".doc", ".ppt"):
         raise ContentError(f"{path}: this is the old Office format; save it as {suffix}x and use that")
     if suffix not in CONVERTED_SUFFIXES:
@@ -127,9 +127,9 @@ def _load(path: Path, recording: str | None = None) -> _Loaded:
         )
     try:
         parsed = parse_file(path, path.name, media_base=_MEDIA)
-    except RefsError as exc:
+    except ConvertError as exc:
         raise ContentError(str(exc)) from exc
-    # The library files pictures under the source's name; here they sit beside the kept original instead.
+    # The converter files pictures under the source's name; here they sit beside the kept original instead.
     own = f"{path.name}/"
     body = parsed.documents[0].markdown.replace(_MEDIA + own, _MEDIA)  # a deck's second document is not content
     media = [(name.removeprefix(own), data) for name, data in parsed.media]
@@ -490,7 +490,7 @@ def import_outline(root: Path, course: Course, data: object, base: Path | None =
         plans.append(plan)
         if path is not None:
             mapping[path] = plan.path
-        from course_copilot.refs.store import page_blocks
+        from course_copilot.convert import page_blocks
 
         pages[plan.file] = set(page_blocks(loaded.body)) if loaded else set()
         for key in list(item):

@@ -292,7 +292,7 @@ def _plain(value: object) -> object:
 
 
 def check_outline(data: object, files: dict[str, set[int]]) -> tuple[list[Unit], dict[str, dict | None], list[str]]:
-    """Read an outline as `course refs organize` takes it: (units, assessment by file, problems).
+    """Read an outline as `course organize` takes it: (units, assessment by file, problems).
 
     `files` maps each text file of the reference to the pages it has. Every problem is listed, so they
     can all be fixed at once. A file may be listed more than once; its assessment is given once.
@@ -423,7 +423,7 @@ def _tags_data(entry: Entry, starts: date | None) -> dict:
 
 
 def as_data(units: list[Unit], assessment_of, starts: date | None = None) -> dict:
-    """An outline in the form `course refs organize` takes; `assessment_of(file)` gives a file's assessment.
+    """An outline in the form `course organize` takes; `assessment_of(file)` gives a file's assessment.
     Files a folder's rule would put back where they are anyway (see `owner`) are left out. Each when, and each
     due `at` of an assessment, that gives a week (`week_of`, with the course's first day `starts`) has it beside it
     as `week`, which `organize` leaves out."""

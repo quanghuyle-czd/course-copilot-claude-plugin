@@ -11,7 +11,7 @@ from pathlib import Path
 
 from course_copilot import frontmatter
 from course_copilot.model import Course
-from course_copilot.refs.outline import Unit, keep, render_outline
+from course_copilot.outline import Unit, keep, render_outline
 from course_copilot.workspace import HOME_FILE, TEXT_DIR, listed_files, read_contents, scan
 
 CONTENTS = "## Contents"

@@ -25,15 +25,15 @@ Do only what is missing, and say what you found already done.
 
 `course init . --title "<title>" --preset <name>` writes a starting format. The presets are `semester` (lectures, labs and assignments, with a syllabus and schedule; used when `--preset` is left out), `self-paced` (lessons and quizzes) and `workshop` (sessions and exercises). Each writes `course.yaml`, `AGENTS.md`, `context.md`, `style.md` and its course-wide documents in `text/`, listed under a "Course-wide" unit in the outline. A preset is only a starting point; change anything (see the `course-format` skill). The new course is put under git unless it is already inside a repository; nothing is committed.
 
-- **Kits** add what a course is taught within, such as an institution's required documents, policies and term calendars. `course kit list` shows those on this machine; add `--kit <name>` (repeatable; later kits win) and `--term <term>` to `course init`. Do not write an institution's policies or dates from memory: if no kit has them, leave them as gaps for the user to supply.
+- **An institution's policies and dates** are never written from memory: take them from what the user gives or the institution publishes, or leave them as gaps for the user to supply.
 - **A folder that already holds files** is safe: nothing existing is overwritten. If the result has `to_merge`, the folder already had an `AGENTS.md`; add the text given there to that file, keeping what it already says, because agents read it for this course's rules.
 
 ## Following a model course
 
 When the user wants a course shaped like one they already have or admire:
 
-1. Add it to the reference library if it is not there (see "Add a model course" in the `find-references` skill).
-2. Read its homepage with `course refs show <id>`, its units with `course refs outline <id>`, and a few of its pieces in full.
+1. Find it in the reference library (`list_references`; see the `find-references` skill). If the library does not hold it, read the user's copy of it where it is, with `course convert` for files that are not markdown.
+2. Read its profile and outline (`get_course`, documents `profile` and `outline`), and a few of its pieces in full (`read_file`).
 3. Work out its format: how it is divided, the kinds of piece it has, and the recurring sections within each kind.
 4. Propose `types`, named after the conventions' kinds where they fit, the sections of each that differ from the conventions (for `style.md`), and units for the outline, and confirm with the user before writing them.
 
@@ -53,8 +53,8 @@ Everything the user gives you, whether a file, a folder, a link or something in 
 | Role | What happens to it |
 |---|---|
 | The course itself | Its material becomes the files in `text/` (with originals in `raw/` and pictures in `media/`), placed in the outline. |
-| A model to follow | It goes into the reference library. Its format is copied; its content is not. |
-| Subject material, such as a textbook or papers | It goes into the reference library, for drafting later. |
+| A model to follow | Read from the reference library if it holds it, otherwise where it is. Its format is copied; its content is not. |
+| Subject material, such as a textbook or papers | Read from the reference library if it holds it, otherwise where it is, when drafting needs it. It is not copied into the course. |
 
 If the user has a course to bring in, follow "Import an existing course". Otherwise follow "Create a new course".
 
@@ -62,7 +62,7 @@ If the user has a course to bring in, follow "Import an existing course". Otherw
 
 Material can be in any format and live anywhere. Treat every item in one of three ways, and decide which before importing anything:
 
-1. **The tool converts it.** Markdown, text, HTML, PDF, PowerPoint and Word files (and EPUB for references). Pass the file to the tool; it converts it and keeps the original.
+1. **The tool converts it.** Markdown, text, HTML, PDF, PowerPoint and Word files (and EPUB, for reading). Pass the file to the tool; it converts it and keeps the original.
 2. **You can read it, the tool cannot.** A document in a connected service, a page behind a login you have a tool for, a scan or picture you can look at, text the user pastes. You are the converter: write its content out as markdown and pass that to the tool with where it came from and what read it (`--origin`, `--via`, or `imported: {from, by}` in a plan). Transcribe; do not summarise, tidy or improve. Where something could not be carried over, say so in place with a comment, for example `<!-- not carried over: two figures and an embedded video -->`.
 3. **Nobody can read it yet.** No access, a format with no reader, a recording with no transcript. (A recording with a caption file is readable: the tool converts SRT and WebVTT, linked to the recording by its URL; see the `course-outline` skill.) Never drop it. Create a stub for it that records where it is and what is needed (`imported: {from, pending}`), so the outline is complete and the gap is visible.
 
@@ -79,11 +79,11 @@ Rules that hold throughout:
 
 `style.md` records how this instructor writes and teaches, so that later drafts sound like them. Fill it in once there is something to learn the style from; both paths below say when.
 
-1. Learn it only from material the instructor wrote: their imported course, their own earlier course in the library, or what they tell you. Someone else's course used as a model gives structure and teaching moves, never a voice to imitate.
+1. Learn it only from material the instructor wrote: their imported course, their own earlier course (in the library or as they give it), or what they tell you. Someone else's course used as a model gives structure and teaching moves, never a voice to imitate.
 2. Read a sample in full, not everything: two or three pieces of each content type, from different parts of the term.
 3. Look as well as read. Converted text loses how slides and handouts look, and much of an instructor's style is there: how full a slide is, how figures are drawn and labelled, how equations and code are set. Look at three to five pages of the originals. You can look at a PDF page directly; a slide deck or Word file can only be looked at through a PDF of it. Make one with `course convert <file> --pdf <scratch path>` for two or three representative decks; if that reports LibreOffice is not installed, ask the user to export them as PDF instead.
 4. Write the rules under the guide's headings. Each rule is something you saw more than once, stated so it can be checked ("defines a term only after an example that needs it"), with the file it was seen in.
-5. Add exemplars: two or three short excerpts per content type, copied exactly, each followed by a link to its file. For material in the library, give the reference id and locator in place of a link.
+5. Add exemplars: two or three short excerpts per content type, copied exactly, each followed by a link to its file. For material in the library, give the reference id and its `source` link in place of a link.
 6. Show the guide to the user and ask what is wrong or missing. What the instructor says outranks what you inferred; mark those rules as theirs.
 
 If there is nothing of the instructor's to read, ask the tone questions from the interview, write those answers as rules marked as stated by the instructor, and leave the exemplars for when the first drafts are approved.
@@ -132,11 +132,11 @@ For a few loose files, `course adopt <file or folder>... --type <type>` does the
    - Outcomes: four to seven things a student can do at the end, as observable actions.
    - Assessment: the components and their weights.
    - Constraints: a required textbook, syllabus language the institution requires, the system students will see the course in.
-   - Institution and term: run `course kit list` first; if a kit fits, name it and the terms it has calendars for, and ask which to use.
+   - Institution and term: the term's first and last days, the days the class meets, and the holidays, from the institution's published calendar or the user.
    - Teaching approach and tone.
-3. **Add the model and the subject material to the library** (see the `find-references` skill): a model course with `--kind course`, the rest by what it is.
-4. **Set the format.** `course init . --title "<title>" --preset semester`, adding `--kit <name> --term <term>` for any kit chosen, then adjust the types and what each holds: to the model's format if there is one (see "Following a model course" above), otherwise to how the user described the term. Get the user's agreement on the format.
-5. **Write what the interview decided.** `context.md`; `details` in `course.yaml` (code, term, level, weeks, assessments, grading, `starts` and the rest the interview gave); `text/syllabus.md`, leaving required institutional language as marked gaps for the user to supply; `text/schedule.md`, one row per week, with dates if the term's dates are known (with a kit's calendar, set `meets` in `text/calendar.md` and take the dates from `course calendar`); and the overview at the top of `index.md`.
+3. **Find the model and the subject material** in the reference library (see the `find-references` skill); read what it does not hold where the user keeps it.
+4. **Set the format.** `course init . --title "<title>" --preset semester`, then adjust the types and what each holds: to the model's format if there is one (see "Following a model course" above), otherwise to how the user described the term. Get the user's agreement on the format.
+5. **Write what the interview decided.** `context.md`; `details` in `course.yaml` (code, term, level, weeks, assessments, grading, `starts` and the rest the interview gave); `text/syllabus.md`, leaving required institutional language as marked gaps for the user to supply; `text/schedule.md`, one row per week, with dates if the term's dates are known (write the term's dates and meeting days in `text/calendar.md` and take each meeting's date from `course calendar`; see the `course-format` skill); and the overview at the top of `index.md`.
 6. **Capture the style** (see above): from the instructor's own earlier material if they gave any, otherwise from their answers.
 7. **Outline the term.** Propose its units week by week in the course's own vocabulary, with when each piece happens, with a short table showing, for each outcome, where it is taught and where it is assessed. An outcome with either column empty is a gap to fix before going on. When the user agrees, create it in one call (see the `course-outline` skill).
 

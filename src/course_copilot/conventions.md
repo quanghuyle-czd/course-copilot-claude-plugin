@@ -262,7 +262,7 @@ gives it as data and `course organize` takes it back.
   What is said of graded work goes here, not beside it in the file's metadata.
 - **topics**: what a unit teaches, three to six words, lowercase, in the words the subject's courses share rather than
   the unit's title (`topics: [functional dependencies, normalization, bcnf]`). On the unit by default; on its items
-  where a unit is too broad to tag well. `course refs topics` shows the words the library's courses use; prefer those.
+  where a unit is too broad to tag well. The library's `find_topic` tool lists the words its courses use; prefer those.
   The "Course-wide" unit has none.
 
 ## Names and titles
@@ -283,8 +283,8 @@ gives it as data and `course organize` takes it back.
   page that says it; keep no separate list of such links.
 - To the reference library, by id: `[Lohr, ch. 2](ref:lohr-sampling-3e)`, and list the id in the file's
   `references` metadata.
-- Pictures and other files the course uses are under `media/`, never outside the course repo; a picture from the
-  library comes in with `course refs use`, which records its source in `text/credits.md`.
+- Pictures and other files the course uses are under `media/`, never outside the course repo; a picture from a
+  reference is copied there and its source recorded in `text/credits.md`.
 
 ## Material not yet in the course
 

@@ -147,3 +147,15 @@ def rewrite_links(text: str, change: Callable[[str], str | None]) -> str:
         parts += [text[done:start], link_target(target)]
         done = end
     return "".join(parts) + text[done:]
+
+
+_HEADING_LINE = re.compile(r"^(#{1,6})\s+(.+?)(?:\s+#+)?\s*$")
+
+
+def first_heading(text: str) -> str | None:
+    """The first heading in the text, whatever its level, leaving out lines in code blocks."""
+    for line, code in fenced_lines(text.splitlines()):
+        match = None if code else _HEADING_LINE.match(line)
+        if match:
+            return match.group(2).strip()
+    return None

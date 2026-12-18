@@ -19,6 +19,6 @@ Needs a course repo (a folder with `course.yaml` at or above it; a session opene
    - fit: level and tone match the audience and how the course is taught in `context.md`
    - style: voice, notation, terms and the way ideas are introduced match `style.md` and its exemplars; name the rule a passage breaks
    - consistency: the syllabus, schedule and homepage overview agree with the content
-5. Run `course links` to find content nothing links to. Check sources: every id in a file's `references` field exists in the library (`course refs show <id>`), and a file that leans on outside material lists it there.
+5. Run `course links` to find content nothing links to. Check sources: every id in a file's `references` field exists in the reference library (`get_course` finds it), and a file that leans on outside material lists it there.
 6. Report findings most serious first, each with the file path and a concrete suggested fix. Say plainly which files you did not read.
 7. Review changes nothing on its own. A fix the user wants is made in a draft (see the `draft-content` skill) and accepted when they agree. List any drafts in progress (`course draft list`): they are not part of the course, so review them only if asked.

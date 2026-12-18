@@ -5,8 +5,8 @@ and the messages here say how to write it. It is mechanics only. Which kinds of 
 course's to declare (its `assessments` and `grading` details), and a field this file does not know is the course's
 own, let through unless it looks like a misspelling of one it does know.
 
-Courses (`course validate`, `course organize`) and the reference library (`course refs check`, `course refs
-organize`) are checked alike. Nothing here is an error: files written before a rule existed still work.
+`course validate` and `course organize` check it. Nothing here is an error: files written before a rule existed
+still work.
 """
 
 import re
@@ -14,7 +14,7 @@ from collections.abc import Collection
 from datetime import date
 from difflib import get_close_matches
 
-from course_copilot.refs.outline import as_date
+from course_copilot.outline import as_date
 
 FIELDS = ("kind", "released", "due", "graded", "graded_on", "grader", "points", "weight", "weight_of", "extra_credit",
           "submit", "time_limit", "attempts", "unlimited_attempts", "retry_of", "score_cap")

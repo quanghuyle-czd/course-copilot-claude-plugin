@@ -34,7 +34,7 @@ from pydantic import ValidationError
 from course_copilot import assessment, frontmatter
 from course_copilot.markdown import first_h1, relative_links, same_words, spaced_links
 from course_copilot.model import Course
-from course_copilot.refs.outline import ASSESSMENT, NOT_PLACED, Unit, read_outline, walk as walk_entries
+from course_copilot.outline import ASSESSMENT, NOT_PLACED, Unit, read_outline, walk as walk_entries
 
 MANIFEST = "course.yaml"
 HOME_FILE = "index.md"  # at the course root: the homepage, holding the outline
@@ -250,7 +250,7 @@ def collect_links(node: Node, body: str, root: Path, report: Report) -> None:
             continue
         if not resolved.is_relative_to(root):
             report.warn(node.path, f"link to '{target}' leads outside the course repo; copy what it points at into "
-                                   f"{MEDIA_DIR}/ (a library figure with `course refs use`) and link to that")
+                                   f"{MEDIA_DIR}/, credit it in text/credits.md, and link to that")
             continue
         if resolved.is_dir() and (resolved / HOME_FILE).is_file():
             resolved = resolved / HOME_FILE
@@ -353,13 +353,13 @@ def validate(root: Path) -> Report:
         return report
 
     nodes, report = scan(root, course)
-    from course_copilot.kits import KitError, read_calendar  # imported here because kits builds on this module
+    from course_copilot.calendar import CalendarError, read_calendar  # imported here: calendar builds on this module
 
     for node in nodes:
         if node.type == "calendar":
             try:
                 read_calendar(root / node.path)
-            except KitError as exc:
+            except CalendarError as exc:
                 report.error(node.path, str(exc).split(": ", 1)[-1])
 
     kinds = assessment.declared_kinds(course.details)

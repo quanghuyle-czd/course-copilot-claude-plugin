@@ -14,7 +14,7 @@ Needs a course repo (a folder with `course.yaml` at or above it; a session opene
 1. Run `course outline` (add `--meta` to see each file's objectives and other metadata). It returns the course's `types`, its `drafts`, the `outline` as `course organize` takes it, the files in no unit (`unplaced`), and every file in order. Read `context.md` too. If audience, prerequisites or how the course is taught are blank there, ask the user and fill them in first, because every later decision depends on them.
 2. If the types do not fit how this instructor teaches, stop and use the `course-format` skill to change them before outlining.
 3. Agree the course-level outcome with the user: what a learner can do at the end that they could not do before.
-4. See how comparable courses structure the topic: `course refs search "<topic>" --kind course`, and `course refs outline <id>` for a course's units (see the `find-references` skill). Use them for ideas on scope and sequence, not as a template to copy.
+4. See how comparable courses structure the topic: `find_topic` for where courses teach it, and `get_course` with `outline` for a course's units (see the `find-references` skill). Use them for ideas on scope and sequence, not as a template to copy.
 5. Propose the outline in this course's own vocabulary and revise it with the user before creating anything.
 6. Create the whole agreed outline in one call. Write it as a YAML file and pass it to `course add --from <file>` (in bash, `--from -` pipes it in instead):
 

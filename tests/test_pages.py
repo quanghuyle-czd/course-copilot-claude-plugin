@@ -1,7 +1,7 @@
 import re
 """A PDF's pages say each thing once: no running footer, one copy of a built-up slide, its title first."""
 
-from course_copilot.refs.pages import Page, running_lines, slide_title, tidy
+from course_copilot.convert.pages import Page, running_lines, slide_title, tidy
 
 FOOTER = "January 10, 2025 Joins"
 ROW = "123 Jack TA 50000"  # a row of the running example, shown on most slides: content, not a footer
@@ -129,19 +129,8 @@ def test_two_queries_one_after_another_are_two_code_blocks():
     assert blocks[0].count("```sql") == 2
 
 
-def test_a_transcribed_page_keeps_its_words_and_takes_the_new_build_note():
-    from course_copilot.refs.store import keep_pages
-
-    old = "## Page 3\n\n**Keys**\n\n| a | b |\n|---|---|\n\n## Page 4\n\nOld text.\n"
-    new = "## Page 3\n\nKeys a b flattened\n\n_Built up over pages 1–3: earlier pages say what each step adds._\n\n## Page 4\n\nNew text.\n"
-    kept = keep_pages(new, old, [3])
-    assert "| a | b |" in kept and "flattened" not in kept  # the reader's transcription stays
-    assert "_Built up over pages 1–3" in kept and "New text." in kept
-    assert keep_pages(kept, kept, [3]).count("Built up over pages") == 1  # never doubled on a later re-add
-
-
 def test_a_picture_is_shown_on_the_page_that_completes_its_build_once():
-    from course_copilot.refs.parse import _Pictures, _with_pictures
+    from course_copilot.convert.parse import _Pictures, _with_pictures
 
     big, other = b"x" * 3000, b"y" * 3000
     pages = ["## Page 1\n\n_An earlier build of the slide completed on page 2 (build 1 of 2)._",
@@ -154,66 +143,3 @@ def test_a_picture_is_shown_on_the_page_that_completes_its_build_once():
     assert out[1].count("![](../media/d/page-01-1.png)") == 1 and "page-02-1" not in out[1]  # one picture, once
     assert out[2].endswith("![](../media/d/page-03-1.png)") and "![" not in out[3]
     assert [name for name, _ in pictures.media] == ["d/page-01-1.png", "d/page-03-1.png", "d/page-04-1.png"]
-
-
-def test_a_transcribed_page_keeps_its_pictures_and_their_descriptions():
-    from course_copilot.refs.store import carry_descriptions, keep_pages
-
-    old = "## Page 2\n\n| a | b |\n\n![Described: a B+ tree of height 2.](../media/d/p2.png)\n"
-    new = "## Page 2\n\nab flattened\n\n![](../media/d/p2.png)\n\n![](../media/d/p2b.png)\n"
-    kept = carry_descriptions(keep_pages(new, old, [2]), old)
-    assert "| a | b |" in kept and "flattened" not in kept and kept.count("p2.png") == 1
-    assert "![Described: a B+ tree of height 2.](../media/d/p2.png)" in kept and "![](../media/d/p2b.png)" in kept
-    # A file written again with no page fixed still keeps what someone said its pictures show.
-    assert "![Described: a B+ tree" in carry_descriptions(new, old)
-
-
-def test_a_build_step_is_transcribed_under_its_pointer(tmp_path):
-    from course_copilot import frontmatter
-    from course_copilot.refs.store import Library
-
-    lib = Library(tmp_path / "lib")
-    folder = tmp_path / "lib" / "deck"
-    (folder / "text").mkdir(parents=True)
-    (folder / "context.md").write_text(frontmatter.join({"type": "reference", "id": "deck", "title": "Deck",
-                                                         "kind": "course", "origin": "x", "added": "2026-12-09"},
-                                                        ""), encoding="utf-8")
-    body = ("## Page 1\n\n**Group by**\n\n_An earlier build of the slide completed on page 2 (build 1 of 2)._ "
-            "_What it shows:_\n\nname Revenue year\nAcme 100000 1995\n\n## Page 2\n\n**Group by**\n\nAll.\n")
-    (folder / "text" / "d.pdf.md").write_text(frontmatter.join({"type": "reference-text", "content": "extracted"}, body),
-                                              encoding="utf-8")
-    lib.index("deck")
-    result = lib.fix_page("deck", "d.pdf.md", 1, "| name | Revenue | year |\n|---|---|---|\n| Acme | 100000 | 1995 |")
-    assert result["build_step"] and result["transcribed_pages"] == "1"
-    _, text = frontmatter.split((folder / "text" / "d.pdf.md").read_text(encoding="utf-8"))
-    page1 = text.split("## Page 2")[0]
-    assert ("**Group by**\n\n_An earlier build of the slide completed on page 2 (build 1 of 2)._ _What it shows:_\n\n"
-            "| name | Revenue | year |") in page1 and "Acme 100000 1995" not in page1
-    assert [r["section"] for r in lib.search("Acme revenue")["results"]] == []  # still left out of search
-
-
-def test_transcribed_pages_are_written_and_read_as_ranges():
-    from course_copilot.refs.store import page_ranges, transcribed_pages
-
-    assert page_ranges({1, 2, 3, 5, 7, 8}) == "1-3, 5, 7-8"
-    assert transcribed_pages({"transcribed_pages": "1-3, 5, 7-8"}) == {1, 2, 3, 5, 7, 8}
-    assert transcribed_pages({"transcribed_pages": 9}) == {9}
-
-
-def test_a_transcribed_page_takes_the_new_footer_note_under_its_heading():
-    from course_copilot.refs.store import keep_pages
-
-    old = "## Page 2\n\n_Footer: Jan 8, 2025 · Old_\n\n| a | b |\n"
-    new = "## Page 2\n\n_Footer: January 8, 2025 · Joins_\n\na b\n"
-    kept = keep_pages(new, old, [2])
-    assert kept.startswith("## Page 2\n\n_Footer: January 8, 2025 · Joins_\n\n| a | b |") and "Old" not in kept
-
-
-def test_a_picture_moved_by_the_new_reading_is_not_kept_twice():
-    from course_copilot.refs.store import carry_descriptions, keep_pages
-
-    old = ("## Page 1\n\nA\n\n![Described: a tree.](../media/d/p.png)\n\n## Page 2\n\nB\n")
-    new = ("## Page 1\n\nA raw\n\n## Page 2\n\nB raw\n\n![](../media/d/p.png)\n")
-    kept = carry_descriptions(keep_pages(new, old, [1, 2]), old)
-    assert kept.count("p.png") == 1 and "## Page 2\n\nB\n\n![Described: a tree.](../media/d/p.png)" in kept
-
