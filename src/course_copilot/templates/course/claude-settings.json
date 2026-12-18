@@ -1,0 +1,13 @@
+{
+  "extraKnownMarketplaces": {
+    "cazoodle": {
+      "source": {
+        "source": "github",
+        "repo": "quanghuyle-czd/course-copilot-claude-plugin"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "course-copilot@cazoodle": true
+  }
+}

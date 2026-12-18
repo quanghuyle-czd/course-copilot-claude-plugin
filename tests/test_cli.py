@@ -108,7 +108,8 @@ SYLLABUS = "text/syllabus.md"
 
 
 def test_init_writes_a_valid_course_with_a_homepage(course: Path):
-    for rel in ("course.yaml", "AGENTS.md", ".gitignore", "index.md", "context.md", "style.md", SYLLABUS):
+    for rel in ("course.yaml", "AGENTS.md", ".gitignore", ".claude/settings.json", "index.md", "context.md", "style.md",
+                SYLLABUS):
         assert (course / rel).is_file(), rel
     # What each kind of file holds is in the conventions; a course lists in style.md only the kinds it builds its own way.
     assert not (course / "templates").exists()
@@ -167,6 +168,36 @@ def test_the_hook_and_wrappers_do_not_depend_on_one_shell():
             f'uv run --quiet --project "${{CLAUDE_PLUGIN_ROOT}}" course hook {name}'
     assert b"\r" not in (repo / "bin" / "course").read_bytes()  # a shell script with CRLF endings does not run
     assert "%~dp0.." in (repo / "bin" / "course.cmd").read_text(encoding="utf-8")
+
+
+def test_init_offers_the_plugin_to_whoever_opens_the_course(course: Path):
+    settings = json.loads((course / ".claude" / "settings.json").read_text(encoding="utf-8"))
+    assert settings["enabledPlugins"] == {"course-copilot@cazoodle": True}
+    marketplace = json.loads((Path(__file__).parents[1] / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
+    assert set(settings["extraKnownMarketplaces"]) == {marketplace["name"]}
+    assert settings["extraKnownMarketplaces"]["cazoodle"]["source"]["source"] == "github"
+
+
+def test_init_adds_the_plugin_to_claude_settings_already_there(tmp_path: Path):
+    (tmp_path / ".claude").mkdir()
+    settings = tmp_path / ".claude" / "settings.json"
+    settings.write_text('{"permissions": {"allow": ["Bash(ls)"]}, "enabledPlugins": {"other@shop": true}}\n',
+                        encoding="utf-8")
+    result = ok("init", tmp_path, "--title", "Stats", "--no-git")
+    assert ".claude/settings.json" in result["updated"] and ".claude/settings.json" not in result["created"]
+    merged = json.loads(settings.read_text(encoding="utf-8"))
+    assert merged["permissions"] == {"allow": ["Bash(ls)"]}
+    assert merged["enabledPlugins"] == {"other@shop": True, "course-copilot@cazoodle": True}
+    assert "cazoodle" in merged["extraKnownMarketplaces"]
+
+
+def test_init_leaves_claude_settings_it_cannot_read(tmp_path: Path):
+    (tmp_path / ".claude").mkdir()
+    (tmp_path / ".claude" / "settings.json").write_text("{not json", encoding="utf-8")
+    result = ok("init", tmp_path, "--title", "Stats", "--no-git")
+    assert ".claude/settings.json" in result["skipped"]
+    assert (tmp_path / ".claude" / "settings.json").read_text(encoding="utf-8") == "{not json"
+    assert "course-copilot@cazoodle" in result["to_merge"][".claude/settings.json"]
 
 
 def test_init_refuses_an_existing_course(course: Path):

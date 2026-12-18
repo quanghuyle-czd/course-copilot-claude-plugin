@@ -17,6 +17,8 @@ With the plugin enabled:
 
 The folder is the course: every command acts on the course in the folder it runs in. Nothing is downloaded besides the tool's Python packages on first run; the presets ship with the plugin.
 
+Every course has a `.claude/settings.json` naming the plugin and its marketplace, so whoever opens a copy of the course in Claude Code, such as a co-instructor, is offered the plugin without installing it first. A folder that already had one keeps its settings and gains these two entries.
+
 Without an agent, the same starting point is:
 
 ```bash

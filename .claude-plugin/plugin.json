@@ -1,6 +1,6 @@
 {
   "name": "course-copilot",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Skills and a CLI for building courses with coding agents, one repo per course.",
   "author": {
     "name": "Cazoodle"
