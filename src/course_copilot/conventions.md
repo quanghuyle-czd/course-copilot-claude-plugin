@@ -9,7 +9,7 @@ course that does something differently says so in its own `context.md` or `style
 
 ## Details on every course
 
-`details` in `course.yaml`. Record only what the course's own documents or the instructor say; leave a field out
+Fields in the metadata block at the top of `context.md`, beside `type: context`. Record only what the course's own documents or the instructor say; leave a field out
 rather than guess. The reference library describes its courses with the same fields, so a course can be put beside
 the ones it is modelled on.
 
@@ -33,7 +33,8 @@ the ones it is modelled on.
   `project: 20`. The kinds add to 100, or the field is left out. Extra credit, dropped scores and rules such as "a
   higher final replaces the midterm" go in `context.md`, under "At a glance".
 - **tools** is what the work is done in: database systems, languages and frameworks; not where it is handed in or
-  discussed (Gradescope, Ed, Piazza), and not editors.
+  discussed (Gradescope, Ed, Piazza), and not editors. Use the usual full name, which searches match: `postgresql`, not
+  `postgres`; `mongodb`, not `mongo`; `c++`, not `cpp`; `go`, not `golang`; `python`, not `python3`.
 - **level**, when the course's pages do not state it, comes from the institution's catalogue or its published
   course-numbering rules (for example, 400–499 are upper-level undergraduate and graduate courses), never from the number
   alone. Say which in `context.md`.
@@ -125,12 +126,25 @@ material the instructor wrote or from what they say; never generalize from one p
 
 A course's types are named after the roles files have in the reference library, so a course's labs and the
 library's labs are found with the same word: use one of these where it fits, and another name only where none does.
-Course-wide documents (syllabus, schedule, policies, guides) are the built-in type `document`; the term's dates are
-`calendar` and borrowed material's sources `credits`.
+Every course has the types `overview`, `syllabus`, `schedule`, `resource` and `missing` without declaring them, and two for
+the index's own notes: the term's dates are `calendar`, and borrowed material's sources `credits`.
 
 A new entry starts as its heading and metadata block. Write the file with the sections its kind has here, in this order,
 unless `style.md` gives the kind other sections. A kind whose sections end in Sources lists each reference used
 there (its id, title and where in it) as well as in its `references` metadata.
+
+### Overview
+The course's home or about page, or the page that opens a week or unit.
+
+### Syllabus
+What the course is and its rules: policies, grading, textbooks. A page of policies alone is this too.
+
+### Schedule
+The dates of sessions and deadlines, as students see them. (`calendar` is the term's dates as the tool reads them.)
+
+### Missing
+A record of material the course points to but does not have and is not waiting for, such as recordings only enrolled
+students can open: what it is, where, and why. Material still to be brought in is a stub of its own kind, with `pending`.
 
 ### Lecture
 Notes or a script for one class session.
@@ -194,7 +208,7 @@ A multi-week project.
 - **Submission**
 
 ### Quiz
-A short graded or practice check. Its `covers` field lists the ids of the files it checks.
+A short graded or practice check; a test sat in class is an exam, even where the course calls it a quiz. Its `covers` field lists the ids of the files it checks.
 - **Questions**: at least one per objective being checked.
 - **Answers**: the answer and a one-line explanation for each question.
 

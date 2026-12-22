@@ -7,7 +7,8 @@ description: Change how an existing course is organised, including its content t
 
 Instructors organise courses differently, so each course declares its own format. These places hold it, all in `course-copilot/` and all meant to be edited:
 
-- `course.yaml`: `details` gives facts about the course in the reference library's fields (`course conventions --section "Details on every course"`); `types` lists the kinds of file, each with its `required` metadata fields, filled in once a file has content. Every course also has the types `document` (syllabus, schedule, policies), `calendar` and `credits` without declaring them. Run `course schema` for every option.
+- `context.md`: its metadata block gives facts about the course (institution, term, grading, `starts`) in the reference library's fields (`course conventions --section "Details on every course"`).
+- `course.yaml`: `types` lists the kinds of file, each with its `required` metadata fields, filled in once a file has content. Every course also has the types `overview`, `syllabus` (policies too), `schedule`, `resource` (guides), `missing`, `calendar` and `credits` without declaring them. Run `course schema` for every option.
 - The conventions (`course conventions`), shipped with the tool: the kinds of file (lecture, lab, assignment, quiz, exam, solution, video…) with the sections each holds. Name types after these kinds where one fits.
 - `style.md`: how the instructor writes, and under "Kinds of file" only the kinds this course builds differently from the conventions, each with its sections in order.
 - The outline in `index.md`: how the course is divided (by week, unit, module or day) is the units of its outline, not a setting; see the `plan-outline` skill.

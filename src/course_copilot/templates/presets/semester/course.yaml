@@ -4,19 +4,14 @@ language: en
 source:
   type: local
 
-# Facts about the course, in the reference library's fields (see `course conventions`): institution, code,
-# term, level, subject, format, weeks, assessments, prerequisites, instructors, grading, tools, starts.
-# `starts`, the first teaching day, gives each dated `when` in the outline its week. Leave out what is unknown.
-details: {}
-
 # This course is taught over a term; `course organize` puts its files in units, such as one per week.
 
 # The user's own folders that belong to the course, as paths from the folder course-copilot/ is in, such as
 # [Week 1, Labs]. New files in them are pointed out when a session opens; other folders are never looked through.
 materials: []
 
-# The kinds of file this course has. Each file states its type in its metadata block. document (the syllabus,
-# schedule, policies), calendar and credits exist in every course; declare them only to give them required fields.
+# The kinds of file this course has. Each file states its type in its metadata block. overview,
+# syllabus, schedule, resource, missing, calendar and credits exist in every course; declare them only to give them required fields.
 #   required: metadata fields that must be filled in once a file has content (not while it is an empty
 #             placeholder or a stub waiting for material)
 # Name types after the kinds in `course conventions --section "Kinds of file"` where one fits; each holds the

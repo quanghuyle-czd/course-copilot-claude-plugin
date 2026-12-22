@@ -77,7 +77,7 @@ my-course/
 ├── index.md       # homepage: hand-written overview, then the outline under "## Contents"
 ├── context.md     # what the course is: audience, prerequisites, outcomes, how it is taught
 ├── style.md       # how it is written and taught, with exemplars, and kinds of file it builds its own way
-├── course.yaml    # settings: details and types
+├── course.yaml    # settings: types and which folders belong to the course
 ├── AGENTS.md      # the rules every agent follows in this repo
 ├── text/          # the text of each of your files, linked to it, with notes about it: <id>.md
 ├── sources/       # links to online material (.link.md), and copies of files brought in from elsewhere
@@ -105,13 +105,12 @@ Topics: sampling
 `course outline` gives it as data, and `course organize` takes it back, checked whole; `course add` and `course adopt` place what they make. Each course declares its own format in `course.yaml`:
 
 ```yaml
-details: {institution: ..., code: STAT 200, term: Fall 2026, starts: 2026-08-24}   # the library's fields
 types:
   lecture: {required: [objectives, duration]}
   lab:     {required: [objectives]}
 ```
 
-`document` (syllabus, schedule, policies), `calendar` and `credits` are types every course has. What each kind of file holds, and the sections of `context.md` and `style.md`, are in the conventions that ship with the tool (`course conventions`), in the reference library's words; a course's `style.md` overrides them. `starts` gives each dated `when` in the outline its week.
+`overview`, `syllabus`, `schedule`, `resource`, `missing`, `calendar` and `credits` are types every course has. What each kind of file holds, and the sections of `context.md` and `style.md`, are in the conventions that ship with the tool (`course conventions`), in the reference library's words; a course's `style.md` overrides them. The course's details (institution, code, term, grading) are in the metadata block of `context.md`, in the library's fields; `starts` there gives each dated `when` in the outline its week.
 
 Nothing is stored twice. A file's path under `text/` gives its id (`text/why-we-sample.md` is `why-we-sample`), its first `# heading` gives its title, and its place in the outline gives its order. So a file's metadata block gives its `type`, plus any other fields the course wants, such as a graded file's `assessment`.
 
@@ -140,7 +139,19 @@ Install it once, in Claude Code, from this repo's marketplace; it is then availa
 
 `/plugin marketplace update cazoodle` fetches new versions.
 
-The plugin also connects Claude Code to a library of reference courses, an MCP server at `https://course.concepedia.online/mcp`: the agent can search other courses' slides, notes and assignments, and the books and papers they use, while it designs and writes yours. `/mcp` shows whether it is connected.
+The library of reference courses is added separately, as a connector: with it the agent can search other courses' slides, notes and assignments, and the books and papers they use, while it designs and writes yours. The plugin works without it.
+
+1. Open [claude.ai/customize/connectors](https://claude.ai/customize/connectors) and add a custom connector named `Course Copilot` with the address `https://course.concepedia.online/mcp`.
+2. Connect it, and type the invite code shown on the page that opens.
+
+A connector belongs to your claude.ai account, so Claude Code has it wherever you are signed in with that account, on the web too. To add the library to Claude Code on one computer instead:
+
+```bash
+claude mcp add --transport http --scope user course-copilot https://course.concepedia.online/mcp
+claude mcp login course-copilot
+```
+
+`/mcp` shows whether it is connected.
 
 While developing, load it straight from this folder when starting Claude Code in a course's folder:
 
@@ -190,7 +201,7 @@ uv tool install --editable .
 
 ## Reference library
 
-The reference library is a collection of university courses (slides, notes, assignments, solutions, lecture transcripts) and the books and papers they use. It is hosted: the plugin's MCP server, `https://course.concepedia.online/mcp`, serves it to the agent with the tools `list_references`, `get_course` (a course's profile, outline or teaching style), `search`, `read_section`, `read_file`, `search_pictures`, `view_page`, `view_picture` and `find_topic` (where each course teaches a topic). Nothing of it is stored on your computer. The `find-references` skill says when the agent uses them.
+The reference library is a collection of university courses (slides, notes, assignments, solutions, lecture transcripts) and the books and papers they use. It is hosted: an MCP server, `https://course.concepedia.online/mcp`, which you add as a connector (see above), serves it to the agent with the tools `list_references`, `get_course` (a course's profile, outline or teaching style), `search`, `read_section`, `read_file`, `search_pictures`, `view_page`, `view_picture` and `find_topic` (where each course teaches a topic). Nothing of it is stored on your computer. The `find-references` skill says when the agent uses them.
 
 A course records what it used by reference id: in each file's `references` metadata, and in links such as `[Lohr, ch. 2](ref:lohr-sampling-3e)`. `course links --ref <id>` lists the files that cite one.
 

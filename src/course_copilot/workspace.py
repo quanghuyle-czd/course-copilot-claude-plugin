@@ -139,9 +139,27 @@ def files_home(root: Path) -> Path:
     return root.parent if root.name == COURSE_DIR else root
 
 
+# What the metadata block of context.md may hold besides the course's details: what the page is, and, in the reference
+# library, which reference it is and where it came from.
+NOT_DETAILS = frozenset({"type", "id", "kind", "title", "author", "url", "added", "link_only", "part_of", "content", "based_on"})
+
+
+def read_details(root: Path) -> dict:
+    """The course's details, from the metadata block of context.md; none if it is missing or cannot be read, which
+    `validate` reports."""
+    try:
+        meta, _ = frontmatter.split((root / CONTEXT_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {key: value for key, value in meta.items() if key not in NOT_DETAILS}
+
+
 def load_course(root: Path) -> Course:
+    """The course's settings, with its details from context.md."""
     data = yaml.safe_load((root / MANIFEST).read_text(encoding="utf-8"))
-    return Course.model_validate({} if data is None else data)
+    course = Course.model_validate({} if data is None else data)
+    course._details = read_details(root)
+    return course
 
 
 def _blank(value: object) -> bool:

@@ -142,7 +142,7 @@ def outline_cmd(meta: bool, path: Path) -> None:
     with one under it, and when each happens; then the files in no unit, and every file in that order.
 
     Every `when` that names a week has the number beside it as `week`: N for "week N ...", and for a date, the
-    calendar week counted from course.yaml's `details.starts`. It is derived each time, and `organize` ignores it.
+    calendar week counted from the `starts` in context.md. It is derived each time, and `organize` ignores it.
     """
     root, course = open_course(path)
     emit({"ok": True, **outline(root, course, meta)})
@@ -227,7 +227,7 @@ def add(type_name: str | None, title: str | None, outline_file, unit: str | None
             source: "Week 1/lab1.docx"
             when: week 1 Fri
             items:                                                     # files that go with it
-              - {type: document, source: "Week 1/lab1-solutions.pdf"}
+              - {type: solution, source: "Week 1/lab1-solutions.pdf"}
           - {type: lecture, source: notes/guest.md, url: "https://..."}  # written out by you, with its URL
           - {type: assignment, title: Midterm, pending: what is needed}  # a stub: not readable yet
           - file: syllabus                                             # a file the course has
@@ -279,7 +279,7 @@ def adopt(sources: tuple[Path, ...], type_name: str | None, entry: str | None, r
     it has. Slides, PDFs, Word documents, web pages and plain text are converted to markdown,
     and their pictures go under media/. A source in the user's own folder is read where it is and
     linked to; one from anywhere else is copied to the course's sources/. Links between the sources
-    are rewritten. A folder's README.md or index.md becomes a document at the start of its
+    are rewritten. A folder's README.md or index.md becomes an overview at the start of its
     unit, and its other files go under media/. A caption file (.srt, .vtt)
     becomes a timed transcript; give --recording to link each section to its moment.
 

@@ -284,7 +284,7 @@ def adopt(root: Path, course: Course, sources: list[Path], type_name: str, unit:
 
     A file becomes one text file, in `unit` (made if there is none of that title), after the file
     `after`, or in no unit. A folder becomes a unit named after it (or its README's heading), holding
-    the content in it and in its subfolders in name order; its README becomes a `document` at the
+    the content in it and in its subfolders in name order; its README becomes an `overview` at the
     unit's start, and files that are not content are copied under media/. The single source `-` is
     markdown on standard input, written by whoever could read something this tool cannot; a single
     markdown file given with `origin` is the same thing from a file. `origin` says where it came from;
@@ -389,7 +389,7 @@ def adopt(root: Path, course: Course, sources: list[Path], type_name: str, unit:
         in_unit = unit or (heading or _tidy(path.name)).strip()
         slug = slugify(in_unit) or slugify(path.name) or "folder"
         if readme is not None:
-            take_file(readme, in_unit, "document", f"{path.name}/{readme.name}")
+            take_file(readme, in_unit, "overview", f"{path.name}/{readme.name}")
 
         def visit(folder: Path) -> None:
             for entry in _visible(folder):

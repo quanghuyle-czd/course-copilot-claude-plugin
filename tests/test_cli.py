@@ -1,13 +1,14 @@
 import json
 import os
 import shutil
+from datetime import date
 from pathlib import Path
 
 import pytest
 import yaml
 from click.testing import CliRunner
 
-from course_copilot import frontmatter
+from course_copilot import frontmatter, workspace
 from course_copilot.cli import main
 from course_copilot.markdown import first_h1
 from course_copilot.scaffold import presets
@@ -89,7 +90,7 @@ def plan_file(folder: Path, text: str) -> Path:
 def course(tmp_path: Path) -> Path:
     """A fresh self-paced course: content types lesson and quiz, and its syllabus in the Course-wide unit."""
     ok("init", tmp_path, "--title", 'Stats: an "intro"', "--preset", "self-paced")
-    ok("add", "document", 'Stats: an "intro": syllabus', "--unit", "Course-wide", "--id", "syllabus", "--path", tmp_path)
+    ok("add", "syllabus", 'Stats: an "intro": syllabus', "--unit", "Course-wide", "--id", "syllabus", "--path", tmp_path)
     append(tmp_path / COURSE_DIR / SYLLABUS, "\nWhat the course is.\n")
     return tmp_path / COURSE_DIR
 
@@ -126,11 +127,11 @@ def test_init_writes_a_valid_course_with_a_homepage(course: Path):
     assert '# Context: Stats: an "intro"' in context and "## At a glance" in context and "## Works used" in context
     style = (course / "style.md").read_text(encoding="utf-8")
     assert '# Style: Stats: an "intro"' in style and "## Recurring devices" in style and "## Voice" in style
-    # Course-wide documents are text files like any other, of the built-in type `document`.
+    # Course-wide documents are text files like any other, of the built-in type `syllabus`.
     meta, _, title = read(course / SYLLABUS)
-    assert meta == {"type": "document"} and title == 'Stats: an "intro": syllabus'
+    assert meta == {"type": "syllabus"} and title == 'Stats: an "intro": syllabus'
     manifest = yaml.safe_load((course / "course.yaml").read_text(encoding="utf-8"))
-    assert manifest["schema_version"] == 2 and manifest["details"] == {} and "levels" not in manifest
+    assert manifest["schema_version"] == 2 and "details" not in manifest and "levels" not in manifest
 
     home = (course / "index.md").read_text(encoding="utf-8")
     assert frontmatter.split(home)[0] == {"type": "course", "title": 'Stats: an "intro"'}
@@ -286,7 +287,7 @@ def test_every_preset_validates_and_can_add_each_of_its_types(tmp_path: Path, pr
     ok("init", tmp_path, "--title", "Demo", "--preset", preset)
     shape = ok("outline", "--path", tmp_path)
     assert shape["outline"]["units"] == [] and shape["files"] == []  # its documents are the user's to write, in their folder
-    assert {"document", "calendar", "credits"} <= set(shape["types"])
+    assert {"overview", "syllabus", "schedule", "resource", "missing", "calendar", "credits"} <= set(shape["types"])
     # A calendar holds a term's dates, so `course add` refuses it (tested below); every other type is made from nothing.
     added = [type_name for type_name in shape["types"] if type_name != "calendar"]
     for type_name in added:
@@ -618,9 +619,9 @@ def test_outline_is_edited_and_given_back_to_organize(built: Path):
 
 
 def test_organize_keeps_assessments_in_the_files_and_derives_weeks(built: Path):
-    manifest = built / "course.yaml"
-    manifest.write_text(manifest.read_text(encoding="utf-8").replace("details: {}", "details: {starts: 2027-01-11}"),
-                        encoding="utf-8")
+    context = built / "context.md"
+    context.write_text(context.read_text(encoding="utf-8").replace("type: context\n", "type: context\nstarts: 2027-01-11\n", 1),
+                       encoding="utf-8")
     ok("add", "quiz", "Quiz 1", "--unit", "Basics", "--path", built)
     outline = ok("outline", "--path", built)["outline"]
     outline["units"][1]["items"][2].update(
@@ -648,9 +649,17 @@ def test_organize_keeps_assessments_in_the_files_and_derives_weeks(built: Path):
     assert "assessment" not in ok("outline", "--path", built)["outline"]["units"][1]["items"][2]
 
     # Without a first day, a dated when has no week; a "week N" when always has one.
-    manifest.write_text(manifest.read_text(encoding="utf-8").replace("details: {starts: 2027-01-11}", "details: {}"),
-                        encoding="utf-8")
+    context.write_text(context.read_text(encoding="utf-8").replace("starts: 2027-01-11\n", ""), encoding="utf-8")
     assert "week" not in ok("outline", "--path", built)["outline"]["units"][1]["items"][2]
+
+
+def test_details_are_read_from_context_and_a_broken_block_is_reported(built: Path):
+    context = built / "context.md"
+    text = context.read_text(encoding="utf-8")
+    context.write_text(text.replace("type: context\n", "type: context\ncode: STAT 200\nstarts: 2027-01-11\n", 1), encoding="utf-8")
+    assert workspace.load_course(built).details == {"starts": date(2027, 1, 11), "code": "STAT 200"}
+    context.write_text(text.replace("type: context\n", "type: [context\n", 1), encoding="utf-8")
+    assert any(line.startswith("context.md: invalid metadata block") for line in problems(built))
 
 
 def test_organize_lists_every_problem_and_writes_nothing(built: Path):
@@ -721,14 +730,13 @@ def test_organize_can_divide_a_paged_file_into_parts(built: Path):
 # ---- a course's own vocabulary ----------------------------------------------------
 
 
-def test_a_course_defines_its_own_types_and_details(course: Path):
+def test_a_course_defines_its_own_types(course: Path):
     (course / "course.yaml").write_text(
         "title: Case method\n"
-        "details: {institution: Example University, starts: 2027-01-11, instructors: [{name: A. Lee}]}\n"
         "types:\n"
         "  reading: {required: [pages]}\n"
         "  case-study:\n"  # no options at all
-        "  document: {required: [owner]}\n"  # a built-in type, declared to give it required fields
+        "  syllabus: {required: [owner]}\n"  # a built-in type, declared to give it required fields
         "custom: {term: Spring}\n",
         encoding="utf-8",
     )
@@ -740,19 +748,20 @@ def test_a_course_defines_its_own_types_and_details(course: Path):
     assert "not a type declared" in error("add", "lesson", "Old type", "--path", course)
 
     # Required fields wait while a file is a placeholder, with nothing under its heading; the syllabus has its sections.
-    assert gaps(course, about="required") == ["text/syllabus.md: 'owner' is required for type 'document'"]
+    assert gaps(course, about="required") == ["text/syllabus.md: 'owner' is required for type 'syllabus'"]
     append(course / reading["path"], "\nPricing under uncertainty.\n")
     assert sorted(gaps(course, about="required")) == [
         "text/chapter-3.md: 'pages' is required for type 'reading'",
-        "text/syllabus.md: 'owner' is required for type 'document'",
+        "text/syllabus.md: 'owner' is required for type 'syllabus'",
     ]
     # A stub waiting for material waits too.
     set_meta(course / reading["path"], pending="the scanned chapter from the course pack")
-    assert gaps(course, about="required") == ["text/syllabus.md: 'owner' is required for type 'document'"]
+    assert gaps(course, about="required") == ["text/syllabus.md: 'owner' is required for type 'syllabus'"]
     set_meta(course / reading["path"], pending=None, pages="45-60", difficulty="hard")  # extra fields are fine
     set_meta(course / SYLLABUS, owner="A. Lee")
     assert gaps(course, about="required") == []
-    assert ok("outline", "--path", course)["types"] == ["reading", "case-study", "document", "calendar", "credits"]
+    assert ok("outline", "--path", course)["types"] == [
+        "reading", "case-study", "syllabus", "overview", "schedule", "resource", "missing", "calendar", "credits"]
     # Statuses are gone: a course.yaml that still declares them is told so.
     manifest = course / "course.yaml"
     manifest.write_text(manifest.read_text(encoding="utf-8") + "statuses: [idea, written]\n", encoding="utf-8")
@@ -899,12 +908,12 @@ def test_validate_accepts_what_it_should(built: Path):
         ("title: Demo\ntypes: {lesson: {}}\ntypo_key: 1\n", "typo_key"),
         ("types: {lesson: {}}\n", "title"),
         ("title: Demo\n", "types"),
-        ("title: Demo\ntypes: {document: {}, credits: {}}\n", "at least one content type"),
+        ("title: Demo\ntypes: {syllabus: {}, credits: {}}\n", "at least one content type"),
         ("title: Demo\ntypes: {Bad Name: {}}\n", "types"),
         ("title: Demo\ntypes: {lesson: {}}\nstatuses: [planned, draft]\n", "statuses: Extra inputs are not permitted"),
         ("title: Demo\ntypes: {lesson: {}}\nlevels: [module]\n", "levels"),  # folder levels are gone
         ("schema_version: 1\ntitle: Demo\ntypes: {lesson: {}}\n", "schema_version"),
-        ("title: Demo\ntypes: {lesson: {}}\ndetails: [a, b]\n", "details"),
+        ("title: Demo\ntypes: {lesson: {}}\ndetails: {code: STAT 1}\n", "details: Extra inputs are not permitted"),  # they are in context.md
         ("title: [unclosed\n", "invalid YAML"),
     ],
 )
@@ -951,9 +960,9 @@ def test_the_conventions_are_printed_whole_or_by_section():
 
 
 def test_a_type_without_a_template_starts_with_its_heading(built: Path):
-    added = ok("add", "document", "Late work policy", "--unit", "Course-wide", "--path", built)
+    added = ok("add", "syllabus", "Late work policy", "--unit", "Course-wide", "--path", built)
     assert (built / added["path"]).read_text(encoding="utf-8") == (
-        "---\ntype: document\n---\n\n# Late work policy\n")
+        "---\ntype: syllabus\n---\n\n# Late work policy\n")
     assert "- [Late work policy](text/late-work-policy.md)" in contents(built).split("### Basics")[0]
 
 
@@ -1002,7 +1011,7 @@ def test_messages_say_what_to_do_next(built: Path, tmp_path_factory):
 def test_schema_describes_the_settings_file():
     result, payload = run("schema")  # the output is the schema itself, with no "ok" wrapper
     assert result.exit_code == 0
-    assert {"details", "types", "custom"} <= set(payload["properties"]) and "statuses" not in payload["properties"]
+    assert {"types", "custom"} <= set(payload["properties"]) and not {"statuses", "details"} & set(payload["properties"])
     assert "levels" not in payload["properties"]
     assert payload["properties"]["schema_version"]["const"] == 2
 
@@ -1087,7 +1096,7 @@ def notes(tmp_path_factory) -> Path:
 def test_adopt_turns_notes_into_course_content_with_working_links(built: Path, notes: Path):
     result = ok("adopt", notes / "2 Probability", notes / "loose-note.md", "--type", "lesson", "--path", built)
     assert [(item["id"], item["type"], item["path"]) for item in result["adopted"]] == [
-        ("probability-basics", "document", "text/probability-basics.md"),  # the folder's README
+        ("probability-basics", "overview", "text/probability-basics.md"),  # the folder's README
         ("events", "lesson", "text/events.md"),
         ("independent-events", "lesson", "text/independent-events.md"),
         ("bayes-rule", "lesson", "text/bayes-rule.md"),
@@ -1109,7 +1118,7 @@ def test_adopt_turns_notes_into_course_content_with_working_links(built: Path, n
 
     text = built / "text"
     meta, body, title = read(text / "probability-basics.md")
-    assert title == "Probability basics" and meta == {"type": "document", "original": "../sources/2 Probability/README.md"}
+    assert title == "Probability basics" and meta == {"type": "overview", "original": "../sources/2 Probability/README.md"}
     assert (built / "sources/2 Probability/README.md").read_bytes() == (notes / "2 Probability/README.md").read_bytes()
     assert "[events](events.md)" in body
     events = (text / "events.md").read_text(encoding="utf-8")

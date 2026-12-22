@@ -1,10 +1,13 @@
 ---
 type: context
+# Facts about the course go here, one field each, in the reference library's fields (see `course conventions`):
+# institution, code, term, level, subject, format, weeks, assessments, prerequisites, instructors, grading, tools, starts.
+# `starts`, the first teaching day, gives each dated `when` in the outline its week. Leave out what is unknown.
 ---
 
 # Context: {{course_title}}
 
-What this course is and how it runs, read before anything else. The sections are those of a course's profile in the reference library (`course conventions --section "A course's context"`); the facts that compare across courses (institution, code, term, first day, grading, tools) also go in `course.yaml` under `details`.
+What this course is and how it runs, read before anything else. The sections are those of a course's profile in the reference library (`course conventions --section "A course's context"`); the facts that compare across courses (institution, code, term, first day, grading, tools) also go in the metadata block above.
 
 <!-- Fill this in before writing content (see the start-course skill). Leave out a section there is nothing for yet, and say so under "Sources and gaps"; never fill one by guessing. -->
 

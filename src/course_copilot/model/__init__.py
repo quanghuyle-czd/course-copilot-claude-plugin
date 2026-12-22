@@ -1,24 +1,24 @@
 """Schema for course.yaml, the settings file at the root of every course repo.
 
 It holds no content. It names the course's own vocabulary (its content types) so the
-tool can check a course against the instructor's rules, and the course's details, in the
-same fields the reference library uses for the courses it holds.
+tool can check a course against the instructor's rules. The course's details are not here but in the
+metadata block of context.md, as in the reference library's courses.
 """
 
 from pathlib import PurePosixPath, PureWindowsPath
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator, model_validator
 
 from course_copilot.ids import ID_PATTERN
 
 # Fields that are not metadata but the file itself: its id is its path and its title its first heading, so only
 # `type` is written. Given as metadata (in a file brought in, say), they are dropped rather than kept twice.
 CORE_FIELDS = ("id", "title", "type")
-# Types every course has, for documents about the course rather than in it: the syllabus, schedule and
-# policies (`document`), the term's calendar and the credits for borrowed material. A course may declare
-# them too, to give them required fields.
-BUILTIN_TYPES = ("document", "calendar", "credits")
+# Types every course has, for files about the course rather than in it, named as the reference library names them; then
+# the term's calendar and the credits for borrowed material, which are the index's own notes. A course may declare them
+# too, to give them required fields.
+BUILTIN_TYPES = ("overview", "syllabus", "schedule", "resource", "missing", "calendar", "credits")
 
 Name = Annotated[str, Field(pattern=ID_PATTERN.pattern)]
 
@@ -47,14 +47,8 @@ class Course(_Strict):
     title: str = Field(min_length=1)
     language: str = "en"
     source: Source = Field(default_factory=Source)
-    details: dict[str, Any] = Field(
-        default_factory=dict,
-        description="Facts about the course, in the reference library's fields: institution, code, term, level, "
-                    "subject, format, weeks, assessments, prerequisites, instructors, grading, tools, starts. "
-                    "`starts`, the first teaching day, gives each dated `when` in the outline its week.",
-    )
     types: dict[Name, TypeSpec] = Field(
-        description="Content types, keyed by name. document, calendar and credits exist in every course; "
+        description="Content types, keyed by name. overview, syllabus, schedule, resource, missing, calendar and credits exist in every course; "
                     "declare them here only to give them required fields.",
     )
     materials: list[str] = Field(
@@ -62,9 +56,15 @@ class Course(_Strict):
         description="The folders and files beside the course's own folder that belong to the course, as paths from there, such "
                     "as `Week 1`; `.` is everything. New files in them are pointed out. Others are never looked through.",
     )
+    # The course's details, from the metadata block of context.md, set when the course is read (workspace.load_course).
+    _details: dict[str, Any] = PrivateAttr(default_factory=dict)
     custom: dict[str, Any] = Field(
         default_factory=dict, description="Anything else worth recording about the course."
     )
+
+    @property
+    def details(self) -> dict[str, Any]:
+        return self._details
 
     @field_validator("types", mode="before")
     @classmethod

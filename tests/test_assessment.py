@@ -82,10 +82,9 @@ def test_a_course_is_warned_but_not_stopped(tmp_path: Path):
     course = tmp_path / "course"
     run("init", str(course), "--title", "Stats")
     course = course / "course-copilot"
-    manifest = course / "course.yaml"
-    text = manifest.read_text(encoding="utf-8")
-    assert "details: {}" in text
-    manifest.write_text(text.replace("details: {}", "details: {assessments: [quiz]}"), encoding="utf-8", newline="\n")
+    context = course / "context.md"
+    text = context.read_text(encoding="utf-8")
+    context.write_text(text.replace("type: context\n", "type: context\nassessments: [quiz]\n", 1), encoding="utf-8", newline="\n")
     run("add", "assignment", "Quiz 1", "--unit", "Week 1", "--path", str(course))
 
     def give(assessment: dict) -> dict:

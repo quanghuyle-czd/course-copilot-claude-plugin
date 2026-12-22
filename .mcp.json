@@ -1,8 +1,0 @@
-{
-  "mcpServers": {
-    "concepedia": {
-      "type": "http",
-      "url": "https://course.concepedia.online/mcp"
-    }
-  }
-}

@@ -5,9 +5,9 @@ description: Look things up in the reference library of university courses and t
 
 # Find references
 
-The reference library is a collection of university courses (slides, notes, assignments, solutions, lecture transcripts) and the books and papers they use. It is served by the `concepedia` MCP server that comes with this plugin; its tools are `list_references`, `get_course`, `search`, `search_pictures`, `read_section`, `read_file`, `view_page`, `view_picture` and `find_topic`. The server's own instructions say how each is used; this skill says when to reach for them and how a course records what it used.
+The reference library is a collection of university courses (slides, notes, assignments, solutions, lecture transcripts) and the books and papers they use. It is served by an MCP server that the user adds as a connector, usually named Course Copilot; its tools are `list_references`, `get_course`, `search`, `search_pictures`, `read_section`, `read_file`, `view_page`, `view_picture` and `find_topic`. The server's own instructions say how each is used; this skill says when to reach for them and how a course records what it used.
 
-If the tools are not there, the server is not connected: say so, and point the user to `/mcp`. Do not fall back on your own recollection as if it came from the library.
+If the tools are not there, the library is not connected. Say so once, and how to connect it: at https://claude.ai/customize/connectors, add a custom connector named Course Copilot with the address `https://course.concepedia.online/mcp`, and type the invite code shown on the page that opens; if it is already added, `/mcp` shows whether it needs signing in. Then carry on without it if the user prefers: the rest of the work does not need it. Do not fall back on your own recollection as if it came from the library.
 
 ## Compare how courses teach something
 
