@@ -13,7 +13,7 @@ from course_copilot.markdown import with_title
 from course_copilot.model import CORE_FIELDS, Course
 from course_copilot.outline import (ASSESSMENT, NOT_PLACED, Entry, Unit, as_data, as_date, check_outline,
                                          walk as walk_entries)
-from course_copilot.workspace import (CONTEXT_FILE, DRAFT_SUFFIX, HOME_FILE, MANIFEST, STYLE_FILE, TEXT_DIR, Node,
+from course_copilot.workspace import (CONTEXT_FILE, HOME_FILE, MANIFEST, STYLE_FILE, TEXT_DIR, Node,
                                       Report, in_order, listed_files, own_titles, read_contents, scan, taken_ids,
                                       text_id, top_node)
 
@@ -67,8 +67,8 @@ def choose_id(title: str, type_name: str, taken: set[str], explicit: str | None 
 
 
 def write_item(root: Path, course: Course, type_name: str, title: str, new_id: str,
-               extra: dict | None = None, body: str | None = None, draft: bool = False) -> str:
-    """Write one text file, `text/<id>.md` (or `text/<id>.draft.md` for a draft). Returns its path.
+               extra: dict | None = None, body: str | None = None) -> str:
+    """Write one text file, `text/<id>.md`. Returns its path.
 
     Its metadata block gives its type, then the type's required fields, blank until they are
     filled in, then `extra`. Its text is `body`, or just its heading: what a file of each type holds is
@@ -79,7 +79,7 @@ def write_item(root: Path, course: Course, type_name: str, title: str, new_id: s
     meta.update({name: None for name in course.spec(type_name).required})
     meta.update({key: value for key, value in (extra or {}).items() if key not in CORE_FIELDS})
     text = with_title(body, title) if body is not None else f"# {title}\n"
-    target = root / TEXT_DIR / (f"{new_id}{DRAFT_SUFFIX}" if draft else f"{new_id}.md")
+    target = root / TEXT_DIR / f"{new_id}.md"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(frontmatter.join(meta, text), encoding="utf-8", newline="\n")
     return target.relative_to(root).as_posix()
@@ -235,7 +235,6 @@ def outline(root: Path, course: Course, with_meta: bool = False) -> dict:
     result = {
         "title": course.title,
         "types": course.item_types,
-        "drafts": [draft.removeprefix(f"{TEXT_DIR}/") for draft in report.drafts],
         "outline": as_data(units, assessment_of, as_date(course.details.get("starts"))),
         "unplaced": unplaced,
         "files": [node.as_dict(with_meta) for node in ordered],
@@ -302,26 +301,5 @@ def link_map(root: Path, course: Course) -> list[dict]:
     return result
 
 
-__all__ = ["COURSE_WIDE", "ContentError", "add_item", "check", "check_type", "choose_id", "current_units", "find_node", "link_map",
-           "organize", "outline", "place", "place_course_wide", "summary", "text_id", "write_item", "write_outline"]
-
-
-COURSE_WIDE = "Course-wide"
-
-
-def place_course_wide(root: Path, course: Course, files: list[str]) -> list[str]:
-    """Put course-wide documents (`text/` paths or files as the outline names them) that the outline does not
-    list yet in its "Course-wide" unit, made first if there is none. Returns the files placed."""
-    root = root.resolve()
-    units = current_units(root)
-    listed = set(listed_files(units))
-    new = [file for file in (path.removeprefix(f"{TEXT_DIR}/") for path in files)
-           if file.endswith(".md") and file not in listed and (root / TEXT_DIR / file).is_file()]
-    if new:
-        unit = next((unit for unit in units if unit.title == COURSE_WIDE), None)
-        if unit is None:
-            unit = Unit(COURSE_WIDE)
-            units.insert(0, unit)
-        unit.entries += [Entry(file) for file in new]
-    homepage.write(root, course, units)
-    return new
+__all__ = ["ContentError", "add_item", "check", "check_type", "choose_id", "current_units", "find_node", "link_map",
+           "organize", "outline", "place", "summary", "text_id", "write_item", "write_outline"]

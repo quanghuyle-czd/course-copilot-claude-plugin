@@ -1,7 +1,7 @@
 """Reading material in other formats as markdown: PDFs, slide decks, Word files, web pages, notebooks, code.
 
 `course convert`, `course adopt` and `course add --from` use it to bring a course's own material in. The original
-is kept under raw/ and the text says where it came from.
+is kept and the text says where it came from.
 """
 
 import re

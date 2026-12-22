@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run --quiet --project \"${CLAUDE_PLUGIN_ROOT}\" course hook session-start"
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/bin/course\" hook session-start"
           }
         ]
       }
@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run --quiet --project \"${CLAUDE_PLUGIN_ROOT}\" course hook post-edit"
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/bin/course\" hook post-edit"
           }
         ]
       }
@@ -26,7 +26,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run --quiet --project \"${CLAUDE_PLUGIN_ROOT}\" course hook stop"
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/bin/course\" hook stop"
           }
         ]
       }

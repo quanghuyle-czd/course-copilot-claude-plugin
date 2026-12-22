@@ -11,6 +11,7 @@ from course_copilot import frontmatter
 from course_copilot.cli import main
 from course_copilot.markdown import first_h1
 from course_copilot.scaffold import presets
+from course_copilot.workspace import COURSE_DIR
 
 
 def run(*args, stdin: str | None = None):
@@ -88,7 +89,9 @@ def plan_file(folder: Path, text: str) -> Path:
 def course(tmp_path: Path) -> Path:
     """A fresh self-paced course: content types lesson and quiz, and its syllabus in the Course-wide unit."""
     ok("init", tmp_path, "--title", 'Stats: an "intro"', "--preset", "self-paced")
-    return tmp_path
+    ok("add", "document", 'Stats: an "intro": syllabus', "--unit", "Course-wide", "--id", "syllabus", "--path", tmp_path)
+    append(tmp_path / COURSE_DIR / SYLLABUS, "\nWhat the course is.\n")
+    return tmp_path / COURSE_DIR
 
 
 @pytest.fixture
@@ -108,13 +111,13 @@ SYLLABUS = "text/syllabus.md"
 
 
 def test_init_writes_a_valid_course_with_a_homepage(course: Path):
-    for rel in ("course.yaml", "AGENTS.md", ".gitignore", ".claude/settings.json", "index.md", "context.md", "style.md",
+    for rel in ("course.yaml", "AGENTS.md", ".claude/settings.json", "index.md", "context.md", "style.md",
                 SYLLABUS):
         assert (course / rel).is_file(), rel
     # What each kind of file holds is in the conventions; a course lists in style.md only the kinds it builds its own way.
     assert not (course / "templates").exists()
     assert "## Kinds of file" in (course / "style.md").read_text(encoding="utf-8")
-    for folder in ("text", "raw", "media"):
+    for folder in ("text", "media"):
         assert (course / folder).is_dir(), folder
     assert not (course / "admin").exists() and not (course / "content").exists()
     assert (course / "AGENTS.md").read_text(encoding="utf-8").startswith('# Stats: an "intro"')
@@ -138,16 +141,11 @@ def test_init_writes_a_valid_course_with_a_homepage(course: Path):
     assert (payload["errors"], payload["warnings"], payload["items"]) == ([], [], 1)
 
 
-def test_init_puts_the_course_under_git_unless_it_already_is_or_is_told_not_to(tmp_path: Path):
-    assert "initialised" in ok("init", tmp_path / "a", "--title", "A")["git"]
-    assert (tmp_path / "a" / ".git").is_dir()
-    assert "already inside" in ok("init", tmp_path / "a" / "nested", "--title", "B")["git"]
-    assert not (tmp_path / "a" / "nested" / ".git").exists()
-    assert "git" not in ok("init", tmp_path / "c", "--title", "C", "--no-git")
-    assert not (tmp_path / "c" / ".git").exists()
+def test_init_makes_no_git_repository(tmp_path: Path):
+    ok("init", tmp_path, "--title", "A")
+    assert not list(tmp_path.rglob(".git*"))
 
 
-@pytest.mark.skipif(os.name == "nt", reason="the shell wrapper is for macOS, Linux and Git Bash")
 def test_the_wrapper_explains_a_missing_uv(tmp_path: Path):
     import subprocess
 
@@ -159,32 +157,69 @@ def test_the_wrapper_explains_a_missing_uv(tmp_path: Path):
     assert result.returncode == 1 and "needs uv" in json.loads(result.stdout)["error"]
 
 
-def test_the_hook_and_wrappers_do_not_depend_on_one_shell():
+def test_the_hooks_run_through_the_wrapper_and_the_wrappers_suit_their_shells():
     repo = Path(__file__).parent.parent
-    # Windows runs a hook in Git Bash, or in PowerShell without it, so the hook calls uv itself, not a shell script.
+    # The hooks go through bin/course with sh, so a missing uv is handled in one place.
     hooks = json.loads((repo / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
     for event, name in (("SessionStart", "session-start"), ("PostToolUse", "post-edit"), ("Stop", "stop")):
-        assert hooks[event][0]["hooks"][0]["command"] == \
-            f'uv run --quiet --project "${{CLAUDE_PLUGIN_ROOT}}" course hook {name}'
+        assert hooks[event][0]["hooks"][0]["command"] == f'sh "${{CLAUDE_PLUGIN_ROOT}}/bin/course" hook {name}'
     assert b"\r" not in (repo / "bin" / "course").read_bytes()  # a shell script with CRLF endings does not run
     assert "%~dp0.." in (repo / "bin" / "course.cmd").read_text(encoding="utf-8")
 
 
+@pytest.mark.skipif(os.name == "nt" or shutil.which("sh") is None, reason="links sh and dirname into a PATH of their own")
+def test_without_uv_the_hooks_are_quiet_and_a_course_session_is_told(course: Path, tmp_path_factory):
+    import subprocess
+
+    # A PATH with what the wrapper needs from the system, and no uv.
+    tools = tmp_path_factory.mktemp("tools")
+    for name in ("sh", "dirname"):
+        (tools / name).symlink_to(shutil.which(name))
+    wrapper = Path(__file__).parent.parent / "bin" / "course"
+
+    def run(where: Path, *args: str) -> subprocess.CompletedProcess:
+        return subprocess.run([str(tools / "sh"), str(wrapper), *args], cwd=where, env={"PATH": str(tools)},
+                              input="{}", capture_output=True, text=True)
+
+    for name in ("post-edit", "stop"):
+        done = run(course, "hook", name)
+        assert (done.returncode, done.stdout, done.stderr) == (0, "", ""), name
+    assert "uv is not installed" in run(course.parent, "hook", "session-start").stdout  # where the user opens it
+    told = run(course / "text", "hook", "session-start")
+    assert told.returncode == 0 and told.stderr == ""
+    context = json.loads(told.stdout)["hookSpecificOutput"]
+    assert context["hookEventName"] == "SessionStart" and "uv is not installed" in context["additionalContext"]
+    elsewhere = run(tmp_path_factory.mktemp("elsewhere"), "hook", "session-start")  # not a course: nothing to say
+    assert (elsewhere.returncode, elsewhere.stdout) == (0, "")
+    command = run(course, "status")  # a command, unlike a hook, still fails and says why
+    assert command.returncode == 1 and "needs uv" in json.loads(command.stdout)["error"]
+
+
 def test_init_offers_the_plugin_to_whoever_opens_the_course(course: Path):
+    # In the folder that is opened, and in the course's own for when only that is shared.
     settings = json.loads((course / ".claude" / "settings.json").read_text(encoding="utf-8"))
+    assert json.loads((course.parent / ".claude" / "settings.json").read_text(encoding="utf-8")) == settings
     assert settings["enabledPlugins"] == {"course-copilot@cazoodle": True}
     marketplace = json.loads((Path(__file__).parents[1] / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
     assert set(settings["extraKnownMarketplaces"]) == {marketplace["name"]}
     assert settings["extraKnownMarketplaces"]["cazoodle"]["source"]["source"] == "github"
 
 
-def test_init_adds_the_plugin_to_claude_settings_already_there(tmp_path: Path):
-    (tmp_path / ".claude").mkdir()
-    settings = tmp_path / ".claude" / "settings.json"
+def test_init_refuses_the_home_folder(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    assert "home folder" in error("init", tmp_path, "--title", "Stats") and list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("folder", [".", COURSE_DIR])
+def test_init_adds_the_plugin_to_claude_settings_already_there(tmp_path: Path, folder: str):
+    root = tmp_path / folder
+    name = "../.claude/settings.json" if folder == "." else ".claude/settings.json"
+    (root / ".claude").mkdir(parents=True)
+    settings = root / ".claude" / "settings.json"
     settings.write_text('{"permissions": {"allow": ["Bash(ls)"]}, "enabledPlugins": {"other@shop": true}}\n',
                         encoding="utf-8")
-    result = ok("init", tmp_path, "--title", "Stats", "--no-git")
-    assert ".claude/settings.json" in result["updated"] and ".claude/settings.json" not in result["created"]
+    result = ok("init", tmp_path, "--title", "Stats")
+    assert name in result["updated"] and name not in result["created"]
     merged = json.loads(settings.read_text(encoding="utf-8"))
     assert merged["permissions"] == {"allow": ["Bash(ls)"]}
     assert merged["enabledPlugins"] == {"other@shop": True, "course-copilot@cazoodle": True}
@@ -192,11 +227,12 @@ def test_init_adds_the_plugin_to_claude_settings_already_there(tmp_path: Path):
 
 
 def test_init_leaves_claude_settings_it_cannot_read(tmp_path: Path):
-    (tmp_path / ".claude").mkdir()
-    (tmp_path / ".claude" / "settings.json").write_text("{not json", encoding="utf-8")
-    result = ok("init", tmp_path, "--title", "Stats", "--no-git")
+    root = tmp_path / COURSE_DIR
+    (root / ".claude").mkdir(parents=True)
+    (root / ".claude" / "settings.json").write_text("{not json", encoding="utf-8")
+    result = ok("init", tmp_path, "--title", "Stats")
     assert ".claude/settings.json" in result["skipped"]
-    assert (tmp_path / ".claude" / "settings.json").read_text(encoding="utf-8") == "{not json"
+    assert (root / ".claude" / "settings.json").read_text(encoding="utf-8") == "{not json"
     assert "course-copilot@cazoodle" in result["to_merge"][".claude/settings.json"]
 
 
@@ -211,31 +247,45 @@ def test_the_cli_and_the_plugin_have_one_version():
 
 
 def test_init_refuses_an_existing_course(course: Path):
-    assert "already exists" in error("init", course, "--title", "Again")
+    for folder in (course.parent, course, course / "text"):
+        assert "already exists" in error("init", folder, "--title", "Again")
 
 
-def test_init_in_a_folder_of_notes_says_what_it_left_alone(tmp_path: Path):
-    (tmp_path / "AGENTS.md").write_text("# My notes\n\nHouse rules.\n", encoding="utf-8")
-    (tmp_path / "index.md").write_text("# Stats\n\nMy own overview.\n", encoding="utf-8")
-    result = ok("init", tmp_path, "--title", "Stats", "--no-git")
-    assert "AGENTS.md" in result["skipped"] and "AGENTS.md" not in result["created"]
+def test_init_in_a_folder_of_files_changes_none_of_them(tmp_path: Path):
+    (tmp_path / "AGENTS.md").write_text("# My notes\n", encoding="utf-8")
+    (tmp_path / "Week 1").mkdir()
+    (tmp_path / "Week 1" / "lecture.pptx").write_bytes(b"deck")
+    result = ok("init", tmp_path, "--title", "Stats")
+    assert sorted(path.name for path in tmp_path.iterdir()) == [".claude", "AGENTS.md", "Week 1", COURSE_DIR]
+    assert (tmp_path / "AGENTS.md").read_text(encoding="utf-8") == "# My notes\n"
+    assert result["skipped"] == ["../AGENTS.md"] and "course-copilot/AGENTS.md" in result["to_merge"]["../AGENTS.md"]
+    assert "agree with the user which of its folders" in result["materials"]
+    # Commands find the course from the folder, from inside one of the user's folders and from the course itself.
+    for where in (tmp_path, tmp_path / "Week 1", tmp_path / COURSE_DIR / "text"):
+        assert ok("status", "--path", where)["root"] == (tmp_path / COURSE_DIR).resolve().as_posix()
+
+
+def test_init_keeps_what_is_already_in_the_courses_own_folder(tmp_path: Path):
+    root = tmp_path / COURSE_DIR
+    root.mkdir()
+    (root / "AGENTS.md").write_text("# My notes\n\nHouse rules.\n", encoding="utf-8")
+    (root / "index.md").write_text("# Stats\n\nMy own overview.\n", encoding="utf-8")
+    result = ok("init", tmp_path, "--title", "Stats")
+    assert "AGENTS.md" in result["skipped"] and "AGENTS.md" not in result["created"] and "materials" not in result
     assert result["updated"] == ["index.md"] and "index.md" not in result["created"]
-    assert (tmp_path / "AGENTS.md").read_text(encoding="utf-8") == "# My notes\n\nHouse rules.\n"
+    assert (root / "AGENTS.md").read_text(encoding="utf-8") == "# My notes\n\nHouse rules.\n"
     assert "course organize" in result["to_merge"]["AGENTS.md"] and "AGENTS.md" in result["next_step"]
-    home = (tmp_path / "index.md").read_text(encoding="utf-8")
+    home = (root / "index.md").read_text(encoding="utf-8")
     assert home.startswith("# Stats\n\nMy own overview.\n")
-    assert "### Course-wide" in home and "](text/syllabus.md)" in home and "](text/schedule.md)" in home
+    assert "## Contents" in home
     assert ok("validate", "--path", tmp_path)["warnings"] == []
 
 
 @pytest.mark.parametrize("preset", presets())
 def test_every_preset_validates_and_can_add_each_of_its_types(tmp_path: Path, preset: str):
-    ok("init", tmp_path, "--title", "Demo", "--preset", preset, "--no-git")
+    ok("init", tmp_path, "--title", "Demo", "--preset", preset)
     shape = ok("outline", "--path", tmp_path)
-    # Every preset starts with its course-wide documents, placed in a unit of their own.
-    [unit] = shape["outline"]["units"]
-    assert unit["title"] == "Course-wide" and unit["items"]
-    assert {entry["type"] for entry in shape["files"]} == {"document"}
+    assert shape["outline"]["units"] == [] and shape["files"] == []  # its documents are the user's to write, in their folder
     assert {"document", "calendar", "credits"} <= set(shape["types"])
     # A calendar holds a term's dates, so `course add` refuses it (tested below); every other type is made from nothing.
     added = [type_name for type_name in shape["types"] if type_name != "calendar"]
@@ -244,7 +294,7 @@ def test_every_preset_validates_and_can_add_each_of_its_types(tmp_path: Path, pr
 
     payload = ok("validate", "--path", tmp_path)
     assert (payload["errors"], payload["warnings"]) == ([], [])
-    assert payload["items"] == len(added) + len(unit["items"]) and payload["drafts"] == []
+    assert payload["items"] == len(added)
 
 
 # ---- add, outline, homepage -------------------------------------------------------
@@ -271,7 +321,7 @@ def test_add_writes_the_heading_and_metadata_places_the_file_and_updates_the_hom
     ]}
     assert shown["unplaced"] == []
     assert [entry["id"] for entry in shown["files"]] == ["syllabus", "intro", "next-steps", "outliers-spread"]
-    assert "status" not in shown["files"][0] and shown["drafts"] == []
+    assert "status" not in shown["files"][0]
 
     assert contents(built) == (
         "## Contents\n\n### Course-wide\n\n- [Stats: an \"intro\": syllabus](text/syllabus.md)\n\n"
@@ -792,7 +842,7 @@ def test_links_that_leave_the_course_repo_are_flagged(built: Path, tmp_path_fact
     target = Path(os.path.relpath(outside, (built / INTRO).parent)).as_posix()
     append(built / INTRO, f"\n![a figure]({target})\n")
     [warning] = gaps(built, about="outside")
-    assert warning.startswith(f"{INTRO}: link to '{target}' leads outside the course repo") and "media/" in warning
+    assert warning.startswith(f"{INTRO}: link to '{target}' leads outside the folder the course is in") and "media/" in warning
     # Once it is copied in, the link is fine.
     (built / "media" / "figure.png").write_bytes(b"png")
     (built / INTRO).write_text((built / INTRO).read_text(encoding="utf-8").replace(target, "../media/figure.png"),
@@ -840,7 +890,7 @@ def test_validate_accepts_what_it_should(built: Path):
            "\nSee [next](next-steps.md#recap), [the syllabus](syllabus.md), [home](../index.md) and "
            "<https://example.com/a.md>.\n\n```\n[not a link](missing.md)\n```\n")
     payload = ok("validate", "--strict", "--path", built / "text")  # found from a subfolder
-    assert payload["warnings"] == [] and payload["items"] == 3 and payload["drafts"] == []
+    assert payload["warnings"] == [] and payload["items"] == 3
 
 
 @pytest.mark.parametrize(
@@ -908,7 +958,7 @@ def test_a_type_without_a_template_starts_with_its_heading(built: Path):
 
 
 def test_validate_outside_a_course_fails(tmp_path: Path):
-    assert "no course.yaml" in error("validate", "--path", tmp_path)
+    assert "no course found" in error("validate", "--path", tmp_path)
 
 
 def test_usage_errors_are_json_like_every_other_error(built: Path):
@@ -1059,7 +1109,8 @@ def test_adopt_turns_notes_into_course_content_with_working_links(built: Path, n
 
     text = built / "text"
     meta, body, title = read(text / "probability-basics.md")
-    assert meta == {"type": "document"} and title == "Probability basics"
+    assert title == "Probability basics" and meta == {"type": "document", "original": "../sources/2 Probability/README.md"}
+    assert (built / "sources/2 Probability/README.md").read_bytes() == (notes / "2 Probability/README.md").read_bytes()
     assert "[events](events.md)" in body
     events = (text / "events.md").read_text(encoding="utf-8")
     assert "![venn](../media/probability-basics/img/venn.png)" in events
@@ -1072,7 +1123,8 @@ def test_adopt_turns_notes_into_course_content_with_working_links(built: Path, n
     # A note keeps its own metadata, whatever it is, and gains its type's required fields.
     # A title it had only in its metadata becomes its heading.
     meta, body, title = read(text / "independent-events.md")
-    assert meta == {"type": "lesson", "objectives": None, "tags": ["core"], "status": "old"}  # its own status kept as is
+    assert meta == {"type": "lesson", "objectives": None, "tags": ["core"], "status": "old",
+                    "original": "../sources/2 Probability/2-independence.markdown"}  # its own status kept as is
     assert body.strip() == "# Independent events\n\nBody only." and title == "Independent events"
     assert not (built / "media/probability-basics/.obsidian").exists()
 
@@ -1108,7 +1160,7 @@ def test_adopt_refuses_what_it_cannot_place(built: Path, notes: Path):
     message = error("adopt", notes / "2 Probability", notes / "nope.md", built / INTRO, built, "--type", "lesson",
                     "--path", built)
     for expected in ("nothing was adopted", "no such file", "already part of the course", "course organize",
-                     "holds the course repo itself"):
+                     "holds the course's own folder"):
         assert expected in message, expected
     assert not (built / "text" / "events.md").exists() and not (built / "media" / "probability-basics").exists()
     assert (built / "index.md").read_text(encoding="utf-8") == home
@@ -1136,7 +1188,7 @@ def test_a_folder_of_notes_in_subfolders_is_one_unit_and_keeps_its_attachments(b
     [outside] = result["links_outside_the_course"]
     assert (outside["file"], outside["link"]) == ("text/events.md", "../loose-note.md")
     target = Path(os.path.relpath((notes / "loose-note.md").resolve(), (built / "text").resolve())).as_posix()
-    assert other_gaps(built) == [f"text/events.md: link to '{target}' leads outside the course repo; copy what it points at "
+    assert other_gaps(built) == [f"text/events.md: link to '{target}' leads outside the folder the course is in; copy what it points at "
                            "into media/, credit it in text/credits.md, and link to that"]
 
 
@@ -1189,12 +1241,12 @@ def test_adopt_converts_slides_word_pdf_and_html_and_keeps_the_originals(built: 
     assert [item["file"] for item in ok("outline", "--path", built)["outline"]["units"][-1]["items"]] == [
         "hw1.md", "lab-1-drawing-samples.md", "lecture-01-sampling.md", "reading-notes.md"]
 
-    # A deck: named by its file, slide text and speaker notes as the body, the deck under raw/ and its picture
+    # A deck: named by its file, slide text and speaker notes as the body, the deck under materials/ and its picture
     # under media/.
     deck = by_id["lecture-01-sampling"]
     meta, body, title = read(built / deck["path"])
     assert title == "Lecture 01 Sampling" and "status" not in meta and meta["objectives"] is None
-    assert meta["original"] == "../raw/lecture-01-sampling/Lecture 01 - Sampling.pptx"  # linked from the file
+    assert meta["original"] == "../sources/Week 1/Lecture 01 - Sampling.pptx"  # linked from the file
     assert "imported" not in meta and "by" not in meta  # where it came from, never what converted it
     assert "## Slide 1: Why we sample" in body and "Ask who has taken a survey." in body
     assert (built / "text" / meta["original"]).is_file()
@@ -1204,7 +1256,7 @@ def test_adopt_converts_slides_word_pdf_and_html_and_keeps_the_originals(built: 
     # A Word document: named by its first heading, with its structure kept.
     meta, body, title = read(built / by_id["lab-1-drawing-samples"]["path"])
     assert title == "Lab 1: Drawing samples" and "1. Load the data" in body
-    assert meta["original"] == "../raw/lab-1-drawing-samples/lab1.docx"
+    assert meta["original"] == "../sources/Week 1/lab1.docx"
     assert "## Page 1" in (built / by_id["hw1"]["path"]).read_text(encoding="utf-8")
     assert "Read chapter 2." in (built / by_id["reading-notes"]["path"]).read_text(encoding="utf-8")
 
@@ -1231,7 +1283,7 @@ def test_a_recorded_lecture_comes_in_as_a_timed_transcript(built: Path, tmp_path
     [item] = adopted["adopted"]
     meta, body, title = read(built / item["path"])
     assert title == "Week 3 lecture"
-    assert (meta["url"], meta["original"]) == (video, f"../raw/{item['id']}/week-3-lecture.srt")
+    assert (meta["url"], meta["original"]) == (video, "../sources/week-3-lecture.srt")
     assert "imported" not in meta
     assert body.lstrip().startswith("# Week 3 lecture\n\n## 00:01\n\n[Play from 00:01](https://www.youtube.com/watch?v=xyz789&t=1s)\n\nWelcome back.")
     assert "## 03:20" in body and "&t=200s" in body
@@ -1261,7 +1313,7 @@ def test_a_recorded_lecture_comes_in_as_a_timed_transcript(built: Path, tmp_path
     created = ok("add", "--from", plan, "--path", built)["created"][0]
     meta, body = frontmatter.split((built / created["path"]).read_text(encoding="utf-8"))
     assert meta["url"] == video and "[Play from 03:20]" in body
-    assert meta["original"] == f"../raw/{created['id']}/week-3-lecture.srt"
+    assert meta["original"] == "../sources/week-3-lecture.srt"
 
 
 def test_a_whole_course_of_mixed_material_is_imported_from_one_plan(built: Path, old_course: Path, monkeypatch):
@@ -1300,7 +1352,7 @@ units:
     meta, body, title = read(built / created[0]["path"])
     assert title == "Why we sample" and meta["objectives"] == ["explain sampling"] and "when" not in meta
     assert body.count("\n# ") + body.startswith("# ") == 1  # the plan's title, given once
-    assert meta["original"] == "../raw/why-we-sample/Lecture 01 - Sampling.pptx"
+    assert meta["original"] == "../sources/Week 1/Lecture 01 - Sampling.pptx"
     assert read(built / created[1]["path"])[0]["status"] == "draft"
     meta, body, _ = read(built / created[2]["path"])
     assert meta["url"] == "https://drive.example.com/d/abc" and "original" not in meta
@@ -1521,7 +1573,7 @@ def test_session_start_says_where_the_course_stands_and_nothing_elsewhere(built:
     result, payload = run("hook", "session-start", stdin=json.dumps(event))
     context = payload["hookSpecificOutput"]["additionalContext"]
     assert payload["hookSpecificOutput"]["hookEventName"] == "SessionStart"
-    assert "This folder is a course repo" in context and "error(s)" in context
+    assert "There is a course here" in context and "error(s)" in context
     assert "context.md has" in context and "empty section(s)" in context
 
     elsewhere = {"session_id": "start-2", "cwd": str(tmp_path_factory.mktemp("not-a-course"))}
@@ -1567,56 +1619,3 @@ def test_a_link_into_the_library_is_not_taken_for_a_missing_file(built: Path):
     page.write_text(page.read_text(encoding="utf-8") + "\nSee [Lohr, ch. 2](ref:lohr-sampling-3e).\n", encoding="utf-8")
     payload = ok("validate", "--path", built)
     assert not any("lohr-sampling-3e" in str(problem) for problem in payload["warnings"] + payload["errors"])
-
-
-# ---- drafts -----------------------------------------------------------------------
-
-
-def test_a_draft_is_worked_on_outside_the_course_and_accepted_into_it(built: Path):
-    # A draft starts as a copy of the course's file, and nothing in the course lists it.
-    started = ok("draft", "start", "intro", "--path", built)
-    assert started == {"ok": True, "draft": "text/intro.draft.md", "of": INTRO}
-    assert "already exists" in error("draft", "start", "intro", "--path", built)
-    draft = built / "text" / "intro.draft.md"
-    append(draft, "\nThe mean is the balance point, as in [next](next-steps.md).\n")
-    report = ok("validate", "--strict", "--path", built)  # half-written: its blank objectives wait
-    assert report["drafts"] == ["text/intro.draft.md"] and report["items"] == 3 and report["warnings"] == []
-    assert "intro.draft.md" not in contents(built)
-    assert ok("outline", "--path", built)["drafts"] == ["intro.draft.md"]
-    assert ok("status", "--path", built)["drafts"] == ["intro.draft.md"]
-    assert ok("draft", "list", "--path", built)["drafts"] == [
-        {"draft": "text/intro.draft.md", "of": INTRO, "new": False}]
-
-    # The course may not link to a draft or list it in the outline.
-    append(built / NEXT, "\nSee [the draft](intro.draft.md).\n")
-    assert f"{NEXT}: links to the draft text/intro.draft.md" in " ".join(gaps(built))
-    (built / NEXT).write_text((built / NEXT).read_text(encoding="utf-8").replace("\nSee [the draft](intro.draft.md).\n", ""),
-                              encoding="utf-8")
-
-    # Its difference is shown before it is accepted; accepting puts its text in place and removes it.
-    shown = ok("draft", "diff", "intro", "--path", built)
-    assert shown["new"] is False and shown["added"] == 2 and shown["removed"] == 0
-    assert "+The mean is the balance point" in shown["diff"]
-    set_meta(draft, type="seminar")
-    assert "has problems to fix" in error("draft", "accept", "intro", "--path", built)
-    set_meta(draft, type="lesson")
-    accepted = ok("draft", "accept", "intro", "--path", built)
-    assert accepted["replaced"] is True and not draft.exists()
-    assert "balance point" in (built / INTRO).read_text(encoding="utf-8")
-    # Now in the course, its blanks are the course's to fill.
-    assert gaps(built, about="required") == [f"{INTRO}: 'objectives' is required for type 'lesson'"]
-
-
-def test_a_draft_of_a_new_file_takes_its_id_and_is_placed_when_accepted(built: Path):
-    draft = built / "text" / "spread.draft.md"
-    draft.write_text(frontmatter.join({"type": "lesson", "objectives": ["measure spread"]}, "# Spread\n\nVariance."),
-                     encoding="utf-8")
-    # Its id is spoken for: a new file of that title is named otherwise.
-    assert ok("add", "lesson", "Spread", "--unit", "Basics", "--path", built)["id"] == "basics-spread"
-    assert ok("draft", "list", "--path", built)["drafts"][0]["new"] is True
-    assert ok("draft", "diff", "spread", "--path", built)["new"] is True
-    accepted = ok("draft", "accept", "spread", "--after", "intro", "--path", built)
-    assert accepted["replaced"] is False and accepted["placed"] == "after intro.md"
-    assert (built / "text" / "spread.md").is_file() and not draft.exists()
-    assert ok("outline", "--path", built)["outline"]["units"][1]["items"][1] == {"file": "spread.md"}
-    assert "no draft" in error("draft", "accept", "spread", "--path", built)

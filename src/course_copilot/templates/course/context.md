@@ -6,7 +6,7 @@ type: context
 
 What this course is and how it runs, read before anything else. The sections are those of a course's profile in the reference library (`course conventions --section "A course's context"`); the facts that compare across courses (institution, code, term, first day, grading, tools) also go in `course.yaml` under `details`.
 
-<!-- Fill this in before drafting content (see the start-course skill). Leave out a section there is nothing for yet, and say so under "Sources and gaps"; never fill one by guessing. -->
+<!-- Fill this in before writing content (see the start-course skill). Leave out a section there is nothing for yet, and say so under "Sources and gaps"; never fill one by guessing. -->
 
 ## Description
 

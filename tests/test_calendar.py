@@ -37,7 +37,8 @@ def run(*args: str, ok: bool = True) -> dict:
 @pytest.fixture
 def course(tmp_path: Path) -> Path:
     folder = tmp_path / "stats"
-    run("init", str(folder), "--title", "Intro Stats", "--no-git")
+    run("init", str(folder), "--title", "Intro Stats")
+    folder = folder / "course-copilot"
     (folder / "text" / "calendar.md").write_text(CALENDAR, encoding="utf-8")
     return folder
 
@@ -75,6 +76,6 @@ def test_a_broken_calendar_is_a_validation_error(course: Path):
 
 def test_a_course_without_a_calendar_is_told_how_to_write_one(tmp_path: Path):
     folder = tmp_path / "stats"
-    run("init", str(folder), "--title", "Intro Stats", "--no-git")
+    run("init", str(folder), "--title", "Intro Stats")
     message = run("calendar", "--path", str(folder), ok=False)["error"]
     assert "text/calendar.md" in message and "`starts`" in message and "kit" not in message

@@ -80,7 +80,8 @@ def run(*args: str, stdin: str | None = None) -> dict:
 
 def test_a_course_is_warned_but_not_stopped(tmp_path: Path):
     course = tmp_path / "course"
-    run("init", str(course), "--title", "Stats", "--no-git")
+    run("init", str(course), "--title", "Stats")
+    course = course / "course-copilot"
     manifest = course / "course.yaml"
     text = manifest.read_text(encoding="utf-8")
     assert "details: {}" in text

@@ -1,30 +1,31 @@
 """Create a new course repo from a preset.
 
 A preset is only a starting point: a course.yaml naming its types (what each holds is in the
-conventions) and a few course-wide documents in text/. Everything it writes can be edited afterwards.
+conventions). Everything it writes can be edited afterwards.
 """
 
 import json
-import shutil
-import subprocess
 from importlib import resources
 from importlib.resources.abc import Traversable
 from pathlib import Path
 
 from course_copilot import homepage
 from course_copilot.errors import CourseCopilotError
-from course_copilot.workspace import MANIFEST, MEDIA_DIR, RAW_DIR, TEXT_DIR, load_course
+from course_copilot.workspace import COURSE_DIR, MANIFEST, MEDIA_DIR, TEXT_DIR, find_root, load_course
 
 DEFAULT_PRESET = "semester"
-# Claude Code's shared settings for the folder: they name the plugin and where it comes from, so whoever opens a
-# copy of the course is offered it.
+# Claude Code's shared settings: they name the plugin and where it comes from, so whoever opens the course is offered it.
+# Claude Code reads them only from the folder it is opened in. That is the instructor's folder, around the course's own,
+# or the course's own where only that was shared, so both have them.
 CLAUDE_SETTINGS = ".claude/settings.json"
+FOLDER_SETTINGS = f"../{CLAUDE_SETTINGS}"
+FOLDER_AGENTS = "../AGENTS.md"  # for assistants without the plugin, which would not know what the course's folder is
 # Files every course gets, whatever the preset: bundled name -> name in the course repo.
-SHARED_FILES = {"AGENTS.md": "AGENTS.md", "gitignore": ".gitignore", "context.md": "context.md", "style.md": "style.md",
+SHARED_FILES = {"AGENTS.md": "AGENTS.md", "context.md": "context.md", "style.md": "style.md",
                 "claude-settings.json": CLAUDE_SETTINGS}
-EMPTY_DIRS = (TEXT_DIR, RAW_DIR, MEDIA_DIR)
+EMPTY_DIRS = (TEXT_DIR, MEDIA_DIR)
 # Files that must carry the course's rules even when the folder already had its own.
-MERGE_FILES = ("AGENTS.md",)
+MERGE_FILES = ("AGENTS.md", FOLDER_AGENTS)
 
 
 class CourseExists(CourseCopilotError):
@@ -73,24 +74,25 @@ def _add_settings(dest: Path, text: str) -> bool | None:
     return changed
 
 
-def _git_init(target: Path) -> str:
-    """Make the course a git repo, unless it is already inside one. Nothing is committed."""
-    if shutil.which("git") is None:
-        return "git is not installed, so the course is not under version control"
-    inside = subprocess.run(["git", "rev-parse", "--is-inside-work-tree"], cwd=target, capture_output=True, text=True)
-    if inside.returncode == 0 and inside.stdout.strip() == "true":
-        return "already inside a git repository"
-    made = subprocess.run(["git", "init", "--quiet"], cwd=target, capture_output=True, text=True)
-    return "initialised; nothing is committed yet" if made.returncode == 0 else f"git init failed: {made.stderr.strip()}"
+def init_course(target: Path, title: str, preset: str = DEFAULT_PRESET) -> dict:
+    """Write a preset into `course-copilot/` inside `target`, the folder with the instructor's own files, if any.
 
-
-def init_course(target: Path, title: str, preset: str = DEFAULT_PRESET, git: bool = True) -> dict:
-    """Write a preset into `target`. Existing files are left alone."""
-    if (target / MANIFEST).exists():
-        raise CourseExists(f"{target / MANIFEST} already exists")
+    Beside it go only a short `AGENTS.md` that points to it, unless there is one, and a hidden `.claude/settings.json`, or
+    two entries in the one already there. Nothing else in
+    `target` is touched, and existing files are left alone.
+    """
+    if target.resolve() == Path.home().resolve():
+        raise CourseCopilotError("this is your home folder, not a course's; make a folder for the course and start it there")
+    around = find_root(target)
+    if around and (around in (target.resolve(), target.resolve() / COURSE_DIR) or target.resolve().is_relative_to(around)):
+        raise CourseExists(f"{around / MANIFEST} already exists")
+    beside = target.is_dir() and any(not entry.name.startswith(".") and entry.name != COURSE_DIR for entry in target.iterdir())
+    target = target / COURSE_DIR
     target.mkdir(parents=True, exist_ok=True)
 
     sources = [(dest, _templates() / "course" / name) for name, dest in SHARED_FILES.items()]
+    sources += [(FOLDER_SETTINGS, _templates() / "course" / "claude-settings.json"),
+                (FOLDER_AGENTS, _templates() / "course" / "folder-AGENTS.md")]
     sources += _files(_templates() / "presets" / preset)
     created: list[str] = []
     skipped: list[str] = []
@@ -102,7 +104,7 @@ def init_course(target: Path, title: str, preset: str = DEFAULT_PRESET, git: boo
         # A JSON string is a valid YAML scalar, so quotes and colons in titles are safe.
         text = text.replace("{{course_title_yaml}}", json.dumps(title, ensure_ascii=False))
         text = text.replace("{{course_title}}", title)
-        if rel == CLAUDE_SETTINGS and dest.exists():
+        if rel in (CLAUDE_SETTINGS, FOLDER_SETTINGS) and dest.exists():
             added = _add_settings(dest, text)
             if added is None:
                 skipped.append(rel)
@@ -123,19 +125,16 @@ def init_course(target: Path, title: str, preset: str = DEFAULT_PRESET, git: boo
         (target / name).mkdir(exist_ok=True)
     had_homepage = (target / homepage.HOME_FILE).is_file()
     before = (target / homepage.HOME_FILE).read_text(encoding="utf-8") if had_homepage else None
-    from course_copilot.content import place_course_wide
-
-    course = load_course(target)
-    # The preset's documents are the course-wide unit the outline starts with.
-    place_course_wide(target, course, [rel for rel in created if rel.startswith(f"{TEXT_DIR}/")])
+    homepage.write(target, load_course(target))
     if before is None or (target / homepage.HOME_FILE).read_text(encoding="utf-8") != before:
         # An index.md that was already there keeps its text and gains the generated lists.
         (updated if had_homepage else created).append(homepage.HOME_FILE)
 
     result = {"root": str(target.resolve()), "preset": preset, "created": sorted(created), "skipped": skipped,
               "updated": updated}
-    if git:
-        result["git"] = _git_init(target)
+    if beside:
+        result["materials"] = ("the folder already holds files, which stay as they are: agree with the user which of its folders "
+                               "belong to the course, and list those under `materials` in course.yaml")
     if to_merge:
         # Agents read these files for the course's rules, so an existing one must gain them by hand.
         result["to_merge"] = to_merge

@@ -2,8 +2,8 @@
 
 Each source becomes a text file, `text/<id>.md`, with a metadata block, keeping its own text.
 Markdown is taken as it is. Slides, PDFs, Word documents, web pages and plain text are
-converted to markdown, with the original kept under raw/<id>/ and its pictures under
-media/<id>/. A caption file (SRT, WebVTT) becomes a transcript in sections a few minutes long,
+converted to markdown, with its pictures under media/<id>/. A source in the instructor's own
+folder is read where it is and never moved; one from anywhere else is copied to sources/. A caption file (SRT, WebVTT) becomes a transcript in sections a few minutes long,
 linked to that moment of the recording when its URL is given. Anything else can still come
 in, as markdown that whoever could read it has written, labelled with where it came from and
 what read it.
@@ -19,18 +19,21 @@ import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from course_copilot import frontmatter, homepage
+from course_copilot import frontmatter, homepage, textfile
 from course_copilot.content import (ContentError, check, check_type, choose_id, current_units, find_node, place,
                                     write_item, write_outline)
 from course_copilot.ids import slugify
+from course_copilot.lock import locked
 from course_copilot.markdown import relative_links, rewrite_links
+from course_copilot.materials import (LINK_SUFFIX, Record, is_clutter, original_of, own_meta, place_for, placed, visible_files,
+                                       write_link)
 from course_copilot.model import CORE_FIELDS, Course
 from course_copilot.convert import ConvertError
 from course_copilot.outline import ASSESSMENT, WEEK, as_data
 from course_copilot.convert.parse import parse_file
 from course_copilot.markdown import first_heading
 from course_copilot.convert.transcript import MEDIA_SUFFIXES, to_markdown
-from course_copilot.workspace import MEDIA_DIR, RAW_DIR, TEXT_DIR, listed_files, scan, taken_ids
+from course_copilot.workspace import MEDIA_DIR, TEXT_DIR, files_home, listed_files, scan, taken_ids
 
 MARKDOWN_SUFFIXES = (".md", ".markdown")
 # Converted to markdown on the way in. The original is kept, because conversion loses layout and pictures' places.
@@ -41,7 +44,7 @@ CONTENT_SUFFIXES = MARKDOWN_SUFFIXES + CONVERTED_SUFFIXES
 _NAMED_BY_FILE = (".pptx", ".pdf")
 _README_NAMES = ("index.md", "readme.md")  # a folder's own description, if it has one
 # Stands in for the folder a converted file's pictures will live in, until its id is known.
-_MEDIA = "course-media://"
+MEDIA_BASE = "course-media://"
 # Keys of an outline item that place it or say what to make; every other key of a new item is its metadata.
 _OUTLINE_KEYS = {"file", "title", "when", WEEK, "optional", "track", "topics", "parts", "items", ASSESSMENT}
 _NEW_KEYS = {"type", "id", "source"}
@@ -54,7 +57,7 @@ class _Loaded:
     meta: dict
     body: str
     title: str | None  # what the source calls itself, if it says
-    original: Path | None = None  # a converted file, to keep under raw/
+    original: Path | None = None  # a converted file, which the text links to
     media: list[tuple[str, bytes]] = field(default_factory=list)  # pictures pulled out of it
     url: str | None = None  # where it is online, such as the recording a caption file transcribes
 
@@ -69,6 +72,7 @@ class _Plan:
     title: str
     id: str
     loaded: _Loaded | None = None
+    keep_as: str = ""  # where under sources/ a copy of a source from elsewhere goes, unless something is there
     extra: dict = field(default_factory=dict)  # metadata given by whoever asked, on top of the source's own
 
     @property
@@ -96,7 +100,7 @@ def _stated_title(meta: dict) -> str | None:
     return title.strip() if isinstance(title, str) and title.strip() else None
 
 
-def _load(path: Path, recording: str | None = None) -> _Loaded:
+def load_source(path: Path, recording: str | None = None) -> _Loaded:
     """Read one source file as markdown, converting it if it is not markdown already.
 
     `recording` is the URL of the video or audio a caption file transcribes.
@@ -104,7 +108,7 @@ def _load(path: Path, recording: str | None = None) -> _Loaded:
     suffix = path.suffix.lower()
     if suffix in CAPTION_SUFFIXES:
         try:
-            text = path.read_text(encoding="utf-8-sig", errors="replace")
+            text = textfile.read(path)
         except OSError as exc:
             raise ContentError(f"{path}: {exc}") from exc
         title = _tidy(path.stem)
@@ -112,7 +116,7 @@ def _load(path: Path, recording: str | None = None) -> _Loaded:
         return _Loaded({}, body, title, original=path, url=recording)
     if suffix in MARKDOWN_SUFFIXES:
         try:
-            meta, body = frontmatter.split(path.read_text(encoding="utf-8", errors="replace"))
+            meta, body = frontmatter.split(textfile.read(path))
         except (OSError, ValueError) as exc:
             raise ContentError(f"{path}: {exc}") from exc
         return _Loaded(meta, body, _stated_title(meta) or first_heading(body))
@@ -126,32 +130,64 @@ def _load(path: Path, recording: str | None = None) -> _Loaded:
             f"way, write its content out as markdown and pass that with `course adopt - --origin ...`"
         )
     try:
-        parsed = parse_file(path, path.name, media_base=_MEDIA)
+        parsed = parse_file(path, path.name, media_base=MEDIA_BASE)
     except ConvertError as exc:
         raise ContentError(str(exc)) from exc
     # The converter files pictures under the source's name; here they sit beside the kept original instead.
     own = f"{path.name}/"
-    body = parsed.documents[0].markdown.replace(_MEDIA + own, _MEDIA)  # a deck's second document is not content
+    body = parsed.documents[0].markdown.replace(MEDIA_BASE + own, MEDIA_BASE)  # a deck's second document is not content
     media = [(name.removeprefix(own), data) for name, data in parsed.media]
     title = None if suffix in _NAMED_BY_FILE else first_heading(body)
     return _Loaded({}, body, title, original=path, media=media)
 
 
 def _visible(folder: Path) -> list[Path]:
-    return sorted((entry for entry in folder.iterdir() if not entry.name.startswith(".")), key=_natural)
+    return sorted((entry for entry in folder.iterdir() if not is_clutter(entry.name)
+                   and not entry.name.endswith(LINK_SUFFIX)), key=_natural)
 
 
 def _files(folder: Path) -> list[Path]:
-    return [path for path in sorted(folder.rglob("*"))
-            if path.is_file() and not any(part.startswith(".") for part in path.relative_to(folder).parts)]
+    return [path for path in visible_files(folder) if not path.name.endswith(LINK_SUFFIX)]
+
+
+def relink(body: str, source: Path, dest: Path, root: Path, mapping: dict[Path, str],
+           outside: list[tuple[str, str]] | None = None) -> str:
+    """Text whose links were written relative to `source`, pointing at where those things are now from `dest`.
+
+    `mapping` gives the place in the course of what was brought in. Links to files outside the course are added
+    to `outside` as (link, what it points to).
+    """
+    def change(target: str) -> str | None:
+        old = Path(os.path.normpath(source.parent / target))
+        if old in mapping:
+            new = root / mapping[old]
+        elif old.exists():
+            new = old
+            if outside is not None and not old.is_relative_to(files_home(root)):
+                outside.append((target, str(old)))
+        else:
+            return None  # already broken: `course validate` will report it
+        try:
+            relative = Path(os.path.relpath(new, dest.parent)).as_posix()
+        except ValueError:  # on another drive: no relative path exists, so the link is left as it was
+            return None
+        return relative + "/" if target.endswith("/") else relative
+
+    return rewrite_links(body, change)
 
 
 def _finish(root: Path, course: Course, plans: list[_Plan], assets: list[tuple[Path, str]],
-            mapping: dict[Path, str], move: bool = False, folders: list[Path] = ()) -> dict:
+            mapping: dict[Path, str], move: bool = False, folders: list[Path] = (),
+            beside: list[Path] = ()) -> dict:
     """Write everything planned: repair links, write the files, keep originals and pictures."""
     outside: list[dict] = []
     written = []
     kept: list[tuple[Path | bytes, str]] = list(assets)
+    home = files_home(root)
+    record = Record.load(root)
+    places: dict[str, Path] = {}  # given out under sources/ to copies not written yet
+    made_from: dict[str, str] = {}  # text file -> the material it was made from
+    online: list[str] = []
     for plan in plans:
         loaded = plan.loaded
         body = loaded.body if loaded else None
@@ -159,36 +195,26 @@ def _finish(root: Path, course: Course, plans: list[_Plan], assets: list[tuple[P
         up = "../" * (len(Path(plan.path).parts) - 1)
         if loaded:
             if plan.source is not None:
-                # Links were written relative to where the source used to be: point them at where things are now.
-                old_dir, new_dir = plan.source.parent, (root / plan.path).parent
-
-                def change(target: str, plan: _Plan = plan, old_dir: Path = old_dir, new_dir: Path = new_dir) -> str | None:
-                    old = Path(os.path.normpath(old_dir / target))
-                    if old in mapping:
-                        new = root / mapping[old]
-                    elif old.exists():
-                        new = old
-                        if not old.is_relative_to(root):
-                            outside.append({"file": plan.path, "link": target, "points_to": str(old)})
-                    else:
-                        return None  # already broken: `course validate` will report it
-                    try:
-                        relative = Path(os.path.relpath(new, new_dir)).as_posix()
-                    except ValueError:  # on another drive: no relative path exists, so the link is left as it was
-                        return None
-                    return relative + "/" if target.endswith("/") else relative
-
-                body = rewrite_links(body, change)
+                away: list[tuple[str, str]] = []
+                body = relink(body, plan.source, root / plan.path, root, mapping, away)
+                outside += [{"file": plan.path, "link": link, "points_to": to} for link, to in away]
 
             # Where it came from, never how it was read: where it is online and the original kept beside it.
             provenance: dict = {"url": loaded.url} if loaded.url else {}
-            if loaded.original is not None:
-                kept.append((loaded.original, f"{RAW_DIR}/{plan.id}/{loaded.original.name}"))
-                provenance["original"] = f"{up}{RAW_DIR}/{plan.id}/{loaded.original.name}"
+            # Markdown with a URL was written out by whoever read it there: that is its source, not the file.
+            transcribed = loaded.original is None and (loaded.url or plan.extra.get("url"))
+            if plan.source is not None and plan.source.is_relative_to(home) and not transcribed:
+                made_from[plan.file] = plan.source.relative_to(home).as_posix()  # it stays where its owner put it
+            elif plan.source is not None and not transcribed:
+                place = place_for(root, plan.keep_as or plan.source.name, plan.source, places)
+                made_from[plan.file] = (root / place).relative_to(home).as_posix()
+                kept.append((plan.source, place))
             kept += [(data, f"{MEDIA_DIR}/{plan.id}/{name}") for name, data in loaded.media]
-            body = body.replace(_MEDIA, f"{up}{MEDIA_DIR}/{plan.id}/")
+            body = body.replace(MEDIA_BASE, f"{up}{MEDIA_DIR}/{plan.id}/")
             extra = {key: value for key, value in loaded.meta.items() if key not in CORE_FIELDS}
             extra.update({key: value for key, value in provenance.items() if key not in extra})
+            if plan.file in made_from:
+                extra["original"] = Path(os.path.relpath(home / made_from[plan.file], (root / plan.path).parent)).as_posix()
 
         # What the caller says, such as where something came from, wins over what the conversion found.
         extra.update(plan.extra)
@@ -199,6 +225,10 @@ def _finish(root: Path, course: Course, plans: list[_Plan], assets: list[tuple[P
         if loaded and loaded.media:
             entry["pictures"] = [f"{MEDIA_DIR}/{plan.id}/{name}" for name, _ in loaded.media]
         written.append(entry)
+        url = extra.get("url")
+        if isinstance(url, str) and url.startswith(("http://", "https://")) and plan.file not in made_from:
+            if link := write_link(root, course, plan.file, plan.title, url, read=not extra.get("pending")):
+                online.append(link)
 
     for source, dest in kept:
         (root / dest).parent.mkdir(parents=True, exist_ok=True)
@@ -207,12 +237,22 @@ def _finish(root: Path, course: Course, plans: list[_Plan], assets: list[tuple[P
         else:
             shutil.copy2(source, root / dest)
 
+    for plan in plans:
+        if plan.file in made_from:
+            record.imported(plan.file, made_from[plan.file], plan.loaded.title, [name for name, _ in plan.loaded.media],
+                            own_meta(plan.loaded.meta))
+    for source in [source for source, _ in assets if source.is_relative_to(home)] + list(beside):
+        record.keep(source.relative_to(home).as_posix())
+    record.save()
+
     if move:
         # Remove only what was taken, then any folder that left empty. Hidden files are never touched.
         tops = list(folders)  # the folders adopted whole
         emptied_ok = set(tops)
         taken = [plan.source for plan in plans if plan.source] + [source for source, _ in kept if isinstance(source, Path)]
         for original in dict.fromkeys(taken):
+            if original.is_relative_to(home):
+                continue  # the instructor's own copy, which the course is made from where it is
             original.unlink(missing_ok=True)
             emptied_ok.update(above for above in original.parents if any(above.is_relative_to(top) for top in tops))
         for emptied in sorted(emptied_ok, key=lambda path: -len(path.parts)):
@@ -225,12 +265,17 @@ def _finish(root: Path, course: Course, plans: list[_Plan], assets: list[tuple[P
     if recordings := [dest for source, dest in assets if source.suffix.lower() in MEDIA_SUFFIXES]:
         # Kept like any other file, but recordings are large: the user may rather host them and link.
         result["recordings"] = recordings
+    if beside:
+        result["not_indexed"] = [path.relative_to(home).as_posix() for path in beside]
+    if online:
+        result["online"] = online
     if outside:
         # These links work on this machine only; the files they point at are not in the course repo.
         result["links_outside_the_course"] = outside
     return result
 
 
+@locked
 def adopt(root: Path, course: Course, sources: list[Path], type_name: str, unit: str | None = None,
           move: bool = False, title: str | None = None,
           origin: str | None = None, recording: str | None = None,
@@ -286,9 +331,13 @@ def adopt(root: Path, course: Course, sources: list[Path], type_name: str, unit:
     plans: list[_Plan] = []
     placements: list[tuple[str | None, str]] = []  # (unit, file), in order
     assets: list[tuple[Path, str]] = []
+    beside: list[Path] = []  # the instructor's files with no text to index, which stay where they are
     mapping: dict[Path, str] = {}  # where each original ends up, relative to the course root
     problems: list[str] = []
     linked: set[Path] = set()  # files the notes link to: these are attachments, not content of their own
+
+    indexed = {files_home(root) / material: node.path for node in nodes if (material := original_of(root, node))}
+    already: dict[Path, str] = {}  # named, or in a folder named, and in the index as it is
 
     def is_content(path: Path) -> bool:
         suffix = path.suffix.lower()
@@ -296,23 +345,29 @@ def adopt(root: Path, course: Course, sources: list[Path], type_name: str, unit:
 
     def read(path: Path) -> _Loaded | None:
         try:
-            return _load(path, recording)
+            return load_source(path, recording)
         except ContentError as exc:
             problems.append(str(exc))
             return None
 
-    def take_file(path: Path, in_unit: str | None, kind: str = type_name) -> None:
+    def take_file(path: Path, in_unit: str | None, kind: str = type_name, keep_as: str = "") -> None:
+        if path in indexed:
+            already[path] = mapping[path] = indexed[path]
+            return
         if (loaded := read(path)) is None:
             return
         name = (loaded.title or _tidy(path.stem)).strip()
         new_id = choose_id(name, kind, taken, prefix=in_unit)
         taken.add(new_id)
-        plan = _Plan(str(path), path, kind, name, new_id, loaded)
+        plan = _Plan(str(path), path, kind, name, new_id, loaded, keep_as)
         mapping[path] = plan.path
         plans.append(plan)
         placements.append((in_unit, plan.file))
 
     def take_assets(path: Path, folder: Path, slug: str) -> None:
+        if path.is_relative_to(files_home(root)) and files_home(root) != root:
+            beside.extend([path] if path.is_file() else _files(path))  # links lead to it where it is
+            return
         if path.is_dir():
             mapping[path] = f"{MEDIA_DIR}/{slug}/{path.relative_to(folder).as_posix()}"
         for file in [path] if path.is_file() else _files(path):
@@ -328,13 +383,13 @@ def adopt(root: Path, course: Course, sources: list[Path], type_name: str, unit:
         heading = None
         if readme is not None:
             try:
-                heading = first_heading(frontmatter.split(readme.read_text(encoding="utf-8", errors="replace"))[1])
+                heading = first_heading(frontmatter.split(textfile.read(readme))[1])
             except (OSError, ValueError):
                 heading = None
         in_unit = unit or (heading or _tidy(path.name)).strip()
         slug = slugify(in_unit) or slugify(path.name) or "folder"
         if readme is not None:
-            take_file(readme, in_unit, "document")
+            take_file(readme, in_unit, "document", f"{path.name}/{readme.name}")
 
         def visit(folder: Path) -> None:
             for entry in _visible(folder):
@@ -343,7 +398,7 @@ def adopt(root: Path, course: Course, sources: list[Path], type_name: str, unit:
                 if entry.is_dir() and any(is_content(file) for file in _files(entry)):
                     visit(entry)
                 elif entry.is_file() and is_content(entry):
-                    take_file(entry, in_unit)
+                    take_file(entry, in_unit, keep_as=f"{path.name}/{entry.relative_to(path).as_posix()}")
                 else:
                     take_assets(entry, path, slug)
 
@@ -352,7 +407,7 @@ def adopt(root: Path, course: Course, sources: list[Path], type_name: str, unit:
     if piped:
         try:
             text = (frontmatter.read_stdin() if str(sources[0]) == "-"
-                    else sources[0].read_text(encoding="utf-8", errors="replace"))
+                    else textfile.read(sources[0]))
         except OSError as exc:
             raise ContentError(f"{sources[0]}: {exc}") from exc
         try:
@@ -370,23 +425,28 @@ def adopt(root: Path, course: Course, sources: list[Path], type_name: str, unit:
         plans.append(plan)
         placements.append((unit, plan.file))
     else:
-        paths = [source.resolve() for source in sources]
+        paths = [placed(source, files_home(root)) for source in sources]
         # A PDF or slide deck that the notes link to is an attachment to them, not a lecture of its own.
         for top in paths:
             for note in ([top] if top.is_file() else _files(top) if top.is_dir() else []):
                 if note.suffix.lower() in MARKDOWN_SUFFIXES:
                     try:
-                        targets = relative_links(note.read_text(encoding="utf-8", errors="replace"))
+                        targets = relative_links(textfile.read(note))
                     except OSError:
                         continue
                     linked.update(Path(os.path.normpath(note.parent / target)) for target in targets)
         for source, path in zip(sources, paths):
             if not path.exists():
                 problems.append(f"{source}: no such file or folder")
+            elif path == files_home(root):
+                problems.append(f"{source}: this is the whole folder; name the folders and files inside it that belong to the course")
             elif path.is_relative_to(root / TEXT_DIR):
                 problems.append(f"{source}: already part of the course; use `course organize` to rearrange it")
             elif root.is_relative_to(path):
-                problems.append(f"{source}: this holds the course repo itself; name the folders and files inside it instead")
+                problems.append(f"{source}: this holds the course's own folder; name the folders and files inside it instead")
+            elif path.name.endswith(LINK_SUFFIX):
+                problems.append(f"{source}: this says where online material is; read that, write it out as markdown and "
+                                f"pass it with --origin")
             elif path.is_dir():
                 take_folder(path)
             else:
@@ -394,10 +454,11 @@ def adopt(root: Path, course: Course, sources: list[Path], type_name: str, unit:
     if problems:
         raise ContentError("nothing was adopted; fix these and run it again:\n" + "\n".join(problems))
     if not plans:
-        raise ContentError("found nothing to adopt")
+        raise ContentError("found nothing to adopt" + (": already in the index, as " + ", ".join(already.values())
+                                                       if already else ""))
 
     done = _finish(root, course, plans, assets, mapping, move,
-                   [] if piped else [path for path in paths if path.is_dir()])
+                   [] if piped else [path for path in paths if path.is_dir()], beside)
     previous = after
     for in_unit, file in placements:
         if previous:
@@ -406,7 +467,11 @@ def adopt(root: Path, course: Course, sources: list[Path], type_name: str, unit:
         else:
             place(units, file, in_unit)
     homepage.write(root, course, units)
-    result = {"adopted": done.pop("written"), **done, "originals": "removed" if move else "left in place"}
+    result = {"adopted": done.pop("written"), **done, "originals": "removed, except the ones in the user's own folder"
+              if move else "left in place"}
+    if already:
+        result["already_indexed"] = [{"material": path.relative_to(files_home(root)).as_posix(), "text": text}
+                                     for path, text in already.items()]
     if piped:
         result["originals"] = f"not stored; linked as {origin}"
     if not (unit or after) and any(in_unit is None for in_unit, _ in placements):
@@ -415,6 +480,7 @@ def adopt(root: Path, course: Course, sources: list[Path], type_name: str, unit:
     return result
 
 
+@locked
 def import_outline(root: Path, course: Course, data: object, base: Path | None = None) -> dict:
     """Add a whole outline at once, creating the files it names by `type` and placing every item.
 
@@ -463,13 +529,16 @@ def import_outline(root: Path, course: Course, data: object, base: Path | None =
             return
         loaded = path = None
         if (source := item.get("source")) is not None:
-            path = (base / Path(str(source)).expanduser()).resolve()
-            if not path.is_file():
+            path = placed(base / Path(str(source)).expanduser(), files_home(root))
+            if path.name.endswith(LINK_SUFFIX):
+                problems.append(f"{here}: '{source}' says where online material is; read that, write it out as markdown, "
+                                f"and give its `url`")
+            elif not path.is_file():
                 problems.append(f"{here}: source '{source}' is not a file (paths are relative to {base})")
             else:
                 recording = item.get("url")
                 try:
-                    loaded = _load(path, recording if isinstance(recording, str) else None)
+                    loaded = load_source(path, recording if isinstance(recording, str) else None)
                 except ContentError as exc:
                     problems.append(f"{here}: {exc}")
         title = item.get("title")
@@ -486,7 +555,10 @@ def import_outline(root: Path, course: Course, data: object, base: Path | None =
         taken.add(new_id)
         extra = {key: value for key, value in item.items()
                  if key not in _OUTLINE_KEYS | _NEW_KEYS and not key.startswith("_")}
-        plan = _Plan(str(path) if path else "", path, type_name, title, new_id, loaded, extra)
+        given = Path(str(source)) if path else Path()
+        # A source named from here keeps its folders; one from anywhere else keeps only its name.
+        keep_as = given.as_posix() if path and not given.is_absolute() and path == placed(base / given, files_home(root)) else ""
+        plan = _Plan(str(path) if path else "", path, type_name, title, new_id, loaded, keep_as, extra)
         plans.append(plan)
         if path is not None:
             mapping[path] = plan.path

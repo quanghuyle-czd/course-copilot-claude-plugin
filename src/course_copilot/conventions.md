@@ -128,7 +128,7 @@ library's labs are found with the same word: use one of these where it fits, and
 Course-wide documents (syllabus, schedule, policies, guides) are the built-in type `document`; the term's dates are
 `calendar` and borrowed material's sources `credits`.
 
-A new file starts as its heading and metadata block. Write it with the sections its kind has here, in this order,
+A new entry starts as its heading and metadata block. Write the file with the sections its kind has here, in this order,
 unless `style.md` gives the kind other sections. A kind whose sections end in Sources lists each reference used
 there (its id, title and where in it) as well as in its `references` metadata.
 
@@ -141,7 +141,7 @@ Notes or a script for one class session.
 - **Sources**
 
 ### Slides
-A deck, kept as the original under `raw/` with its text in `text/`, one `## Page N` section per slide.
+A deck, kept as the original (in a course, wherever the instructor keeps it; in a reference, under `raw/`) with its text in `text/`, one `## Slide N` section per slide (`## Page N` where it is a PDF).
 
 ### Notes
 Lecture notes or a course reader written by the staff.
@@ -247,7 +247,8 @@ gives it as data and `course organize` takes it back.
   syllabus, schedule, policies, guides and anything that belongs to no unit. A self-paced course's modules are its units.
 - **Every file is placed.** What goes with a file is listed under it: a solution under its assignment, a walk-through
   under its problem, a retake under its exam. A file may be listed again in another unit.
-- **No item has a title**: the outline shows each file's own first heading; retitle a file by changing its heading.
+- **No item has a title**: the outline shows each file's own first heading. A heading changed in `text/` stays until
+  the instructor's file is given another title itself.
   Only parts of one paged file (`parts`, by the page each starts on) have titles.
 - **when**, in the course's numbering: `session N`, `week N`, `week N Wed`, `week N Wed 23:59`, a date
   (`2027-01-24`, `2027-01-24 12:00`) or `self-paced`; other words only where none of these fit.
@@ -280,11 +281,11 @@ gives it as data and `course organize` takes it back.
 - Between a course's files, ordinary relative links (`[HW2](hw2-joins.md)` between files in `text/`), and to one page
   of a paged file `<lecture-2-slides.md#page-14>`. Every link is checked by `course validate`.
 - Where a file refers to another in words ("as in HW2", "see the slides"), put the link around those words, on the
-  page that says it; keep no separate list of such links.
+  page that says it; keep no separate list of such links. In the text of an instructor's file, only the file can be given one.
 - To the reference library, by id: `[Lohr, ch. 2](ref:lohr-sampling-3e)`, and list the id in the file's
   `references` metadata.
-- Pictures and other files the course uses are under `media/`, never outside the course repo; a picture from a
-  reference is copied there and its source recorded in `text/credits.md`.
+- Pictures taken from the instructor's files are under `media/`. A picture from a reference that goes into one of their
+  files has its source recorded in `text/credits.md`.
 
 ## Material not yet in the course
 
@@ -296,15 +297,30 @@ It is placed in the outline like any other file, and `course outline --meta` lis
 ## Where material came from
 
 A file says where it came from in the same fields as the reference library's: `url`, where it is online (never a
-path on someone's computer), and `original`, the original kept under `raw/`, linked from the file
-(`../raw/<id>/lecture-3.pptx`). Never how it was fetched or converted: no tool, connector, browser or converter is
+path on someone's computer), and `original`, the file it was made from, linked from it: in a course,
+wherever the instructor keeps it, beside the course's own folder (`../../Week 3/lecture-3.pptx`); in a reference, under
+`raw/`. Material that is only online has a small file, `<name>.link.md`, with the same `url`, under the course's `sources/`
+unless the instructor moves it. Never how it was fetched or converted: no tool, connector, browser or converter is
 named in a file's metadata, its text or its comments. What a reader needs to know about the text itself is said
 about the text: "Transcript: automatic captions, misheard words corrected", or "Pictures and layout are only in the
 original".
 
-## Drafts
+## The instructor's own files
 
-Every file in `text/` is part of the course except a draft, `<id>.draft.md`: work in progress on a new file or a
-revision of one, which nothing in the course lists or links to. Write in a draft and put it in place with
-`course draft accept <id>` once the instructor has seen `course draft diff <id>`. A file with nothing under its heading
-yet is a placeholder, a slot in the outline; like a stub, it does not need its required fields until it has content.
+The instructor's files are the course. They are in folders of the instructor's own making, edited in the programs they
+use, and new work is written there too, by whoever writes it. `course-copilot/`, in the same folder, is the index of them
+and what to know to work on them. Where the two disagree, the file is right.
+
+- A text file made from one of theirs has two parts. Its **text** is what the file says, made again whenever the file
+  changes, so nothing is written there. Its **metadata** is what the course notes about the file, and is kept.
+- Nothing renames, moves, tidies or rewrites a file of theirs unless they ask.
+- Which of their folders belong to the course is listed under `materials` in `course.yaml`, once they have said so; the
+  others are not looked through.
+- What each file was like when it was indexed is kept in `.imported.json`, written only by `course`.
+- `calendar.md` and `credits.md` are the course's own notes, with no file behind them.
+
+## Planned work
+
+A text file with nothing under its heading is a placeholder: a slot in the outline for something not written yet. Like a
+stub, it does not need its required fields until it has content. When the file is written, in the instructor's folder,
+`course adopt <file> --for <id>` makes the slot that file's entry.

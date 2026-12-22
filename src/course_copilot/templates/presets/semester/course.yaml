@@ -11,10 +11,14 @@ details: {}
 
 # This course is taught over a term; `course organize` puts its files in units, such as one per week.
 
+# The user's own folders that belong to the course, as paths from the folder course-copilot/ is in, such as
+# [Week 1, Labs]. New files in them are pointed out when a session opens; other folders are never looked through.
+materials: []
+
 # The kinds of file this course has. Each file states its type in its metadata block. document (the syllabus,
 # schedule, policies), calendar and credits exist in every course; declare them only to give them required fields.
 #   required: metadata fields that must be filled in once a file has content (not while it is an empty
-#             placeholder, a stub waiting for material, or a draft)
+#             placeholder or a stub waiting for material)
 # Name types after the kinds in `course conventions --section "Kinds of file"` where one fits; each holds the
 # sections given there, unless style.md says otherwise under "Kinds of file". Add, rename or remove types freely.
 types:

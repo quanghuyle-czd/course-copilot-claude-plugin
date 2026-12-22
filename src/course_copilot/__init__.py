@@ -1,1 +1,1 @@
-"""Course Copilot: a small harness for building courses, one repo per course."""
+"""Course Copilot: an index of a course's files, and what an agent should know to work on them."""

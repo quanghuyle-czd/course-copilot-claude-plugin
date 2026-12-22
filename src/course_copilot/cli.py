@@ -10,7 +10,7 @@ import yaml
 from pydantic import ValidationError
 
 from course_copilot import frontmatter, homepage
-from course_copilot.content import add_item, link_map, organize, outline, place_course_wide
+from course_copilot.content import add_item, link_map, organize, outline
 from course_copilot.errors import CourseCopilotError
 from course_copilot.model import Course
 from course_copilot.scaffold import DEFAULT_PRESET, init_course, presets
@@ -28,11 +28,11 @@ def fail(message: str) -> None:
     emit({"ok": False, "error": message}, 1)
 
 
-NOT_A_COURSE = (f"no {MANIFEST} found in {{path}} or any parent folder, so this is not a course repo. "
-                "Change into one, or make this folder a course with `course init --title \"<title>\"`.")
+NOT_A_COURSE = (f"no course found in {{path}} or any parent folder. "
+                "Change into one, or start one in this folder with `course init --title \"<title>\"`.")
 
 path_option = click.option("--path", type=click.Path(exists=True, path_type=Path), default=".",
-                           help="Any path inside the course repo. Defaults to the current folder.")
+                           help="Any path in the course, or in the user's folder around it. Defaults to the current folder.")
 
 
 def open_course(path: Path) -> tuple[Path, Course]:
@@ -79,18 +79,23 @@ class JsonGroup(click.Group):
 @click.group(cls=JsonGroup, name="course")
 @click.version_option(package_name="course-copilot")
 def main() -> None:
-    """Course Copilot: build courses with coding agents, one repo per course."""
+    """Course Copilot: an index of the user's course files, and what to know to work on them."""
 
 
 @main.command()
 @click.argument("path", type=click.Path(file_okay=False, path_type=Path), default=".")
 @click.option("--title", required=True, help="Course title.")
 @click.option("--preset", type=click.Choice(presets()), default=DEFAULT_PRESET, show_default=True,
-              help="Starting types, style and course-wide documents. All of it can be changed afterwards.")
-@click.option("--no-git", is_flag=True, help="Do not run `git init` in the new course.")
-def init(path: Path, title: str, preset: str, no_git: bool) -> None:
-    """Turn PATH (default: current folder) into a course repo, under git unless it already is."""
-    emit({"ok": True, **init_course(path, title, preset, git=not no_git)})
+              help="The kinds of file to start with. All of it can be changed afterwards.")
+def init(path: Path, title: str, preset: str) -> None:
+    """Start a course in PATH (default: the current folder), in a folder of its own there, course-copilot/.
+
+    PATH is where the user keeps the course's files, or an empty folder. None of them is changed; beside the new folder
+    go only a short AGENTS.md, which points assistants to it, unless there is one, and a hidden .claude/settings.json, which
+    offers the plugin to whoever opens PATH in Claude Code (an existing one gains two entries). Paths in the result are
+    from the new folder.
+    """
+    emit({"ok": True, **init_course(path, title, preset)})
 
 
 @main.command("validate")
@@ -113,7 +118,7 @@ def validate_cmd(strict: bool, path: Path) -> None:
 @main.command("status")
 @path_option
 def status_cmd(path: Path) -> None:
-    """Where the course stands: its files by type, how many are stubs or placeholders not written yet, its drafts,
+    """Where the course stands: its files by type, how many are stubs or placeholders not written yet,
     its problems counted, and which sections of context.md and style.md are still empty."""
     from course_copilot.status import status
 
@@ -253,23 +258,27 @@ def add(type_name: str | None, title: str | None, outline_file, unit: str | None
 
 @main.command()
 @click.argument("sources", nargs=-1, required=True, metavar="SOURCE...", type=click.Path(path_type=Path))
-@click.option("--type", "type_name", required=True, help="The content type each source becomes.")
+@click.option("--type", "type_name", help="The content type each source becomes. Needed, except with --for.")
+@click.option("--for", "entry", metavar="ID", help="The planned entry this one file is, which keeps its place, title and metadata.")
+@click.option("--replace-edits", is_flag=True, help="With --for: replace text someone wrote in the entry, losing that.")
 @click.option("--unit", help="The unit to put them in, by its title; made if the course has none of that title. A folder "
                              "otherwise becomes a unit of its own name.")
 @click.option("--after", help="Id of the file to put them right after, in order.")
-@click.option("--move", is_flag=True, help="Remove the originals once they are adopted. By default they are left in place.")
+@click.option("--move", is_flag=True, help="Remove the originals once they are adopted, except those in the user's own course folder. By default they are left in place.")
 @click.option("--title", help="With --origin: the title, if the content does not start with a heading.")
 @click.option("--origin", help="For content written out from a source: the URL it came from.")
 @click.option("--recording", help="For one caption file (.srt, .vtt): the URL of the video or audio it transcribes.")
 @path_option
-def adopt(sources: tuple[Path, ...], type_name: str, unit: str | None, after: str | None, move: bool,
+def adopt(sources: tuple[Path, ...], type_name: str | None, entry: str | None, replace_edits: bool, unit: str | None,
+          after: str | None, move: bool,
           title: str | None, origin: str | None, recording: str | None, path: Path) -> None:
     """Bring existing material into the course as content, in the order given.
 
     Each SOURCE is a file, which becomes one text file, or a folder, which becomes a unit of
     the outline holding what is in it in name order. Markdown keeps its text and any metadata
-    it has. Slides, PDFs, Word documents, web pages and plain text are converted to markdown;
-    the original is kept under raw/ and its pictures under media/. Links between the sources
+    it has. Slides, PDFs, Word documents, web pages and plain text are converted to markdown,
+    and their pictures go under media/. A source in the user's own folder is read where it is and
+    linked to; one from anywhere else is copied to the course's sources/. Links between the sources
     are rewritten. A folder's README.md or index.md becomes a document at the start of its
     unit, and its other files go under media/. A caption file (.srt, .vtt)
     becomes a timed transcript; give --recording to link each section to its moment.
@@ -281,8 +290,24 @@ def adopt(sources: tuple[Path, ...], type_name: str, unit: str | None, after: st
     from course_copilot.adopt import adopt as adopt_material
 
     root, course = open_course(path)
+    if entry:
+        from course_copilot.materials import index_as
+
+        if len(sources) != 1 or any((type_name, unit, after, move, title, origin, recording)):
+            fail("--for takes one file and nothing else: the entry already has its type and place")
+        emit({"ok": True, **index_as(root, course, sources[0], entry, replace_edits)})
+    if replace_edits:
+        fail("--replace-edits goes with --for")
+    if not type_name:
+        fail("pass --type, or --for with the id of the planned entry this file is")
     result = adopt_material(root, course, list(sources), type_name, unit, move, title, origin, recording, after)
     emit({"ok": True, **result})
+
+
+def _new_file(path: Path) -> None:
+    """Stop unless nothing is there: what is may be the user's only copy."""
+    if path.exists():
+        fail(f"{path} already exists, and is not replaced; give a name that is not taken")
 
 
 @main.command()
@@ -303,6 +328,7 @@ def convert(file: Path, out: Path | None, pdf: Path | None) -> None:
     if pdf is not None:
         from course_copilot.convert.render import RENDERED_SUFFIXES, render
 
+        _new_file(pdf)
         if file.suffix.lower() not in RENDERED_SUFFIXES:
             fail(f"{file.name}: only slide decks and Word files ({', '.join(RENDERED_SUFFIXES)}) are rendered to PDF")
         outcome = render([file.resolve()])[file.resolve()]
@@ -312,6 +338,8 @@ def convert(file: Path, out: Path | None, pdf: Path | None) -> None:
         pdf.write_bytes(outcome)
         emit({"ok": True, "file": str(file), "pdf": str(pdf)})
 
+    if out is not None:
+        _new_file(out)
     parsed = parse_file(file, file.name)
     texts = [doc for doc in parsed.documents if doc.content == "extracted"]
     markdown = "\n\n".join(doc.markdown.strip() for doc in texts)
@@ -365,59 +393,65 @@ def calendar_cmd(path: Path) -> None:
 
 
 @main.group()
-def draft() -> None:
-    """Drafts: work in progress kept out of the course until it is accepted.
+def materials() -> None:
+    """The instructor's own files, which are the course, and the index of them.
 
-    A draft is text/<id>.draft.md beside text/<id>.md. Nothing in the course lists it or links to it.
-    Write new content and revisions in a draft, then accept it to put it in place.
+    They are in the folder course-copilot/ is in, arranged however their owner likes. Text made from one links to it as
+    `original`; its metadata is what the course notes about it. When a file changes, its text is made again and the notes
+    stay: that happens when a session opens and after each turn, and `refresh` does it at once. Online material has a
+    .link.md file giving its url. Materials are named by their path from that folder.
     """
 
 
-@draft.command("list")
+@materials.command("list")
 @path_option
-def draft_list(path: Path) -> None:
-    """Every draft, the file it is a draft of, and whether the course has that file yet."""
-    from course_copilot.drafts import drafts
+def materials_list(path: Path) -> None:
+    """What the index has not caught up with: files changed, new, moved or missing since they were indexed.
+
+    New files are looked for only in the folders course.yaml lists under `materials`. `text_edited` says the index's text was edited too; null when that is not known. `online` lists material kept elsewhere, with the
+    date it was last read: whether it has changed since is for whoever can open it to check.
+    """
+    from course_copilot.materials import survey
 
     root, course = open_course(path)
-    emit({"ok": True, "drafts": drafts(root, course)})
+    emit({"ok": True, **survey(root, course)})
 
 
-@draft.command("start")
-@click.argument("item", metavar="ID")
+@materials.command("refresh")
+@click.argument("item", metavar="[MATERIAL]", required=False)
+@click.option("--replace-edits", is_flag=True, help="With MATERIAL: make its text again even if the text was edited, losing that.")
 @path_option
-def draft_start(item: str, path: Path) -> None:
-    """Begin a draft of a file the course has, by copying its text to text/<ID>.draft.md."""
-    from course_copilot.drafts import start
+def materials_refresh(item: str | None, replace_edits: bool, path: Path) -> None:
+    """Bring the index up to date with files that changed or moved: all of them, or only MATERIAL.
+
+    MATERIAL is a file's path, or the id of its text. The notes in the text's metadata stay. Text that was edited is left
+    alone and reported under `left`.
+    """
+    from course_copilot.materials import refresh, sync
 
     root, course = open_course(path)
-    emit({"ok": True, **start(root, course, item)})
+    if replace_edits and not item:
+        fail("--replace-edits goes with one MATERIAL")
+    emit({"ok": True, **(refresh(root, course, item, replace_edits) if item else sync(root, course))})
 
 
-@draft.command("diff")
-@click.argument("item", metavar="ID")
+@materials.command("done")
+@click.argument("items", nargs=-1, metavar="[MATERIAL...]")
+@click.option("--all", "everything", is_flag=True, help="Everything changed, new, moved or not recorded. Not what is missing.")
 @path_option
-def draft_diff(item: str, path: Path) -> None:
-    """How the draft of ID differs from the file, as a unified diff, to show before accepting it."""
-    from course_copilot.drafts import diff
+def materials_done(items: tuple[str, ...], everything: bool, path: Path) -> None:
+    """Set files aside, or keep the text of ones that changed as it is.
+
+    A new file that is not for the index is not reported again. Text of a changed file stays as it is until the file
+    changes again. Online material is noted as read today, and text whose file was deleted stops naming it. MATERIAL is a
+    file or a folder.
+    """
+    from course_copilot.materials import done
 
     root, course = open_course(path)
-    emit({"ok": True, **diff(root, course, item)})
-
-
-@draft.command("accept")
-@click.argument("item", metavar="ID")
-@click.option("--unit", help="For a draft of a file the course does not have yet: the unit to put it at the end of.")
-@click.option("--after", help="For a new file: the id of the file to put it right after.")
-@click.option("--under", help="For a new file: the id of the file to list it under.")
-@path_option
-def draft_accept(item: str, unit: str | None, after: str | None, under: str | None, path: Path) -> None:
-    """Put the draft of ID into the course: its text replaces the file's, or becomes a new file placed in the
-    outline. A draft with errors is refused; blanks it still has are reported by `course validate` afterwards."""
-    from course_copilot.drafts import accept
-
-    root, course = open_course(path)
-    emit({"ok": True, **accept(root, course, item, unit, after, under)})
+    if bool(items) == everything:
+        fail("name the materials, or pass --all")
+    emit({"ok": True, **done(root, course, list(items), everything)})
 
 
 @main.group()
@@ -440,7 +474,7 @@ def hook_post_edit() -> None:
     the homepage, context.md, style.md, or under text/ of a course repo. Errors in the edited file,
     which break the course's structure, exit 2 and go back to the agent to fix now. Warnings
     in it, such as a blank required field or a link to a file not written yet, are passed to
-    the agent as context and do not interrupt it: half-written work is normal while drafting.
+    the agent as context and do not interrupt it: half-written work is normal.
     Problems elsewhere in the course are counted, not listed, so an edit is never blamed for
     another file. An edit to course.yaml can invalidate any file, so for it every problem counts.
     """
@@ -454,6 +488,8 @@ def hook_post_edit() -> None:
     path = Path(file_path).resolve()
     root = find_root(path.parent)
     if root is None:
+        return
+    if not path.is_relative_to(root):
         return
     rel = path.relative_to(root).as_posix()
     if rel not in (MANIFEST, HOME_FILE, CONTEXT_FILE, STYLE_FILE) and rel.split("/")[0] != TEXT_DIR:
@@ -484,11 +520,16 @@ def hook_post_edit() -> None:
                          f"`course validate` lists them.)")
         click.echo("\n".join(lines), err=True)
         sys.exit(2)
-    if warnings:
+    notes = []
+    if rel.startswith(f"{TEXT_DIR}/"):
+        from course_copilot.materials import edit_note
+
+        notes = [note] if (note := edit_note(root, rel)) else []
+    if warnings or notes:
         heading = (f"Under these settings the course has {len(warnings)} gap(s) still to fill in; nothing is broken:"
                    if rel == MANIFEST else f"Still to fill in for {rel}; nothing is broken, so finish when ready:")
         click.echo(json.dumps({"hookSpecificOutput": {
-            "hookEventName": "PostToolUse", "additionalContext": "\n".join(_listed(heading, warnings))}}))
+            "hookEventName": "PostToolUse", "additionalContext": "\n".join(notes + (_listed(heading, warnings) if warnings else []))}}))
 
 
 def _event() -> dict:
@@ -514,8 +555,36 @@ def hook_session_start() -> None:
     root = find_root(Path(event.get("cwd") or ".").resolve())
     if root is None:
         return
-    click.echo(json.dumps({"hookSpecificOutput": {
-        "hookEventName": "SessionStart", "additionalContext": describe(status(root))}}))
+    synced = _sync(root, session, opening=True)  # first, so that what is said is how things are now
+    try:
+        said = describe(status(root), synced)
+    except (OSError, ValueError) as exc:  # the agent still has to know that it is in a course
+        said = (f"There is a course here, in {root}, but where it stands could not be read: {exc}. Tell the user; "
+                f"`course status` tries again.")
+    click.echo(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": said}}))
+
+
+def _sync(root: Path, session: str, opening: bool = False) -> dict:
+    """Bring the index up to date, in a hook: within a time, and never failing. What it could not do is only of files
+      that changed since it last ran in this session, so nothing is said twice."""
+    from course_copilot.materials import standing, sync
+    from course_copilot.status import note_seen, seen
+
+    try:
+        before, now = None if opening else seen(session), standing(root)
+        changed = {material for material, about in now.items() if before is None or material not in before or before[material] != about}
+        if before is not None and not changed:
+            return {}
+        synced = sync(root, load_course(root), seconds=20)
+        after = standing(root)
+        if session:  # one not reached is looked at again next time
+            note_seen(session, {material: about for material, about in after.items() if material not in synced.get("waiting", [])})
+    except (yaml.YAMLError, ValueError, CourseCopilotError, OSError):
+        return {}  # `course status` says what is wrong
+    if before is not None:
+        synced["left"] = [material for material in synced.get("left", []) if material in changed]
+        synced["failed"] = [failure for failure in synced.get("failed", []) if failure["material"] in changed]
+    return synced
 
 
 @hook.command("stop")
@@ -528,14 +597,20 @@ def hook_stop() -> None:
     counts). Errors exit 2 and go back to the agent; it is asked once, never in a loop. Gaps are left to
     `course validate`. The homepage is refreshed first, so its outline lists files added by other means.
     """
-    from course_copilot.status import changed_since_mark, mark
+    from course_copilot.status import changed_since_mark, mark, unfinished
 
     event = _event()
     session = str(event.get("session_id") or "")
     root = find_root(Path(event.get("cwd") or ".").resolve())
     if not session or root is None:
         return
+    # The turn may have changed the user's files, which the index then follows.
+    waiting = unfinished(_sync(root, session))
     changed = changed_since_mark(root, session)
+    if waiting and not changed and not event.get("stop_hook_active"):
+        mark(session)
+        click.echo("\n".join(waiting), err=True)
+        sys.exit(2)
     if not changed or event.get("stop_hook_active"):
         mark(session)
         return
@@ -546,8 +621,8 @@ def hook_stop() -> None:
     errors = validate(root).errors
     mine = errors if MANIFEST in changed else [e for e in errors if any(e.concerns(rel) for rel in changed)]
     mark(session)
-    if mine:
-        click.echo("\n".join(_listed(
+    if mine or waiting:
+        click.echo("\n".join((_listed(
             f"Files changed this turn break the course; fix these before finishing ({len(changed)} file(s) changed):",
-            mine)), err=True)
+            mine) if mine else []) + waiting), err=True)
         sys.exit(2)

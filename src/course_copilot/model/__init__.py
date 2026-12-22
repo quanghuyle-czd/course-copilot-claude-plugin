@@ -5,6 +5,7 @@ tool can check a course against the instructor's rules, and the course's details
 same fields the reference library uses for the courses it holds.
 """
 
+from pathlib import PurePosixPath, PureWindowsPath
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -31,7 +32,7 @@ class TypeSpec(_Strict):
     required: list[str] = Field(
         default_factory=list,
         description="Metadata fields a file of this type must fill in once it has content (not while it is a "
-                    "placeholder, a stub waiting for material, or a draft).",
+                    "placeholder or a stub waiting for material).",
     )
 
 
@@ -56,6 +57,11 @@ class Course(_Strict):
         description="Content types, keyed by name. document, calendar and credits exist in every course; "
                     "declare them here only to give them required fields.",
     )
+    materials: list[str] = Field(
+        default_factory=list,
+        description="The folders and files beside the course's own folder that belong to the course, as paths from there, such "
+                    "as `Week 1`; `.` is everything. New files in them are pointed out. Others are never looked through.",
+    )
     custom: dict[str, Any] = Field(
         default_factory=dict, description="Anything else worth recording about the course."
     )
@@ -66,6 +72,15 @@ class Course(_Strict):
         # `quiz:` with nothing under it reads as null in YAML; treat it as "no options".
         if isinstance(value, dict):
             return {name: ({} if spec is None else spec) for name, spec in value.items()}
+        return value
+
+    @field_validator("materials")
+    @classmethod
+    def _beside_the_course(cls, value: list[str]) -> list[str]:
+        for entry in value:
+            if not entry.strip() or ".." in PurePosixPath(entry).parts or PurePosixPath(entry).is_absolute() \
+                    or PureWindowsPath(entry).drive or "\\" in entry:
+                raise ValueError(f"'{entry}' must be a path from the folder the course is in, with `/` between folders")
         return value
 
     @model_validator(mode="after")

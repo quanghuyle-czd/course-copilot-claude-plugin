@@ -1,9 +1,30 @@
 #!/bin/sh
 # Run the CLI from this repo's own environment, in whatever folder it is called from.
 # For macOS, Linux and Git Bash on Windows; course.cmd beside it does the same for PowerShell and cmd.
+# The plugin's hooks run through it too, so that a missing uv is handled here, once.
 root="$(cd "$(dirname "$0")/.." && pwd)"
 
+# Whether the current folder is in a course: it, or a folder above it, holds one.
+in_course() {
+    dir=$PWD
+    while [ -n "$dir" ]; do
+        if [ -f "$dir/course.yaml" ] || [ -f "$dir/course-copilot/course.yaml" ]; then return 0; fi
+        case $dir in */*) dir=${dir%/*} ;; *) return 1 ;; esac
+    done
+    return 1
+}
+
 if ! command -v uv >/dev/null 2>&1; then
+    if [ "$1" = hook ]; then
+        # A hook that fails shows the user an error after every edit and turn. Without uv the hooks do nothing,
+        # except that a session opening in a course tells the agent what is missing, so it can offer to install it.
+        if [ "$2" = session-start ]; then
+            if in_course; then
+                printf '%s\n' '{"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "This folder is a course, but the course-copilot tools cannot run: uv is not installed or not on PATH. Tell the user, and offer to install uv (https://docs.astral.sh/uv/getting-started/installation/). The course tools and checks work from the next session after it is installed."}}'
+            fi
+        fi
+        exit 0
+    fi
     printf '{\n  "ok": false,\n  "error": "%s"\n}\n' "course-copilot needs uv to run, and it is not installed or not on PATH. Install it from https://docs.astral.sh/uv/ and start a new shell."
     exit 1
 fi

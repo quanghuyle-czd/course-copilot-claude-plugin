@@ -68,13 +68,19 @@ def first_h1(text: str) -> str | None:
 
 
 def with_title(text: str, title: str) -> str:
-    """The text with `title` as its first top-level heading: replacing the one it has, or added at the top."""
+    """The text with `title` as its first top-level heading.
+
+    A heading that is plainly the text's own title, the only one of its level and with nothing before it, is replaced.
+    Where there are several, as in a Word file whose sections are all top level, the first may be a section's, so the
+    title is added above it and nothing is lost.
+    """
     fenced = fenced_spans(text)
-    for match in _H1.finditer(text):
-        if not any(start <= match.start() < end for start, end in fenced):
-            if same_words(match.group(1), title):
-                return text
-            return f"{text[:match.start()]}# {title}{text[match.end():]}"
+    headings = [match for match in _H1.finditer(text)
+                if not any(start <= match.start() < end for start, end in fenced)]
+    if headings and same_words(headings[0].group(1), title):
+        return text
+    if len(headings) == 1 and not text[:headings[0].start()].strip():
+        return f"# {title}{text[headings[0].end():]}"
     return f"# {title}\n\n{text.lstrip()}"
 
 

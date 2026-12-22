@@ -1,13 +1,17 @@
 """Locate, read and check a course repo. A course repo is any folder holding course.yaml.
 
+A course lives in a folder of its own, `course-copilot/`, inside the folder where the instructor keeps the course's
+files. Those files are the course; the inner folder is an index of them, with what an agent should know to work on them. The
+course repo is that inner folder, so what is shared is the course and not whatever else is beside it.
+
 A course is laid out like a reference in the library:
 
 - `text/`: every piece of the course as a markdown file, `<id>.md`, content and course-wide
   documents (syllabus, schedule, policies) alike. Each starts with a metadata block giving its
-  type. A file in a folder of its own (`text/lab-1/starter.md`) has that path as its id. A file whose name
-  ends in `.draft.md` is a draft: work in progress, not part of the course until it is accepted
-  (`course draft accept`), which puts it in place of the file it is a draft of.
-- `raw/`: the originals that text was converted from, kept because conversion loses layout.
+  type. A file in a folder of its own (`text/lab-1/starter.md`) has that path as its id. A file made from one of the
+  instructor's is the index's text of it, made again when theirs changes (see `materials.py`).
+- `sources/`: copies of files brought in from outside the instructor's folder, and a `.link.md` file for each
+  piece of online material (see `materials.py`).
 - `media/`: pictures, recordings and other files the text links to.
 - `index.md`: the homepage. Its overview is written by people; its "## Contents" is the outline:
   the course's units in order, each a `### ` heading, then one line per file, with the files that
@@ -37,9 +41,11 @@ from course_copilot.model import Course
 from course_copilot.outline import ASSESSMENT, NOT_PLACED, Unit, read_outline, walk as walk_entries
 
 MANIFEST = "course.yaml"
+# The folder a course lives in, inside the instructor's own. Not hidden: what is written there is theirs to read and edit.
+COURSE_DIR = "course-copilot"
 HOME_FILE = "index.md"  # at the course root: the homepage, holding the outline
 TEXT_DIR = "text"
-RAW_DIR = "raw"
+SOURCES_DIR = "sources"
 MEDIA_DIR = "media"
 # What the course is and how its parts fit together: read first, beside index.md.
 CONTEXT_FILE = "context.md"
@@ -75,7 +81,6 @@ class Report:
     errors: list[Problem] = field(default_factory=list)
     warnings: list[Problem] = field(default_factory=list)
     items: int = 0
-    drafts: list[str] = field(default_factory=list)  # paths of the drafts, which are not part of the course
 
     @property
     def ok(self) -> bool:
@@ -91,7 +96,7 @@ class Report:
 
     def as_dict(self) -> dict:
         return {"ok": self.ok, "root": str(self.root), "errors": [str(problem) for problem in self.errors],
-                "warnings": [str(problem) for problem in self.warnings], "items": self.items, "drafts": self.drafts}
+                "warnings": [str(problem) for problem in self.warnings], "items": self.items}
 
 
 @dataclass
@@ -119,12 +124,19 @@ class Node:
 
 
 def find_root(start: Path) -> Path | None:
-    """Walk up from `start` to the nearest folder containing course.yaml."""
+    """The course at or around `start`: walking up, the first folder that is a course or has one in `course-copilot/`."""
     start = start.resolve()
     for folder in (start, *start.parents):
-        if (folder / MANIFEST).is_file():
-            return folder
+        for root in (folder, folder / COURSE_DIR):
+            if (root / MANIFEST).is_file():
+                return root
     return None
+
+
+def files_home(root: Path) -> Path:
+    """The folder where the instructor keeps their files: the one the course's folder is in. A copy of that
+    folder shared under another name has none, and is its own."""
+    return root.parent if root.name == COURSE_DIR else root
 
 
 def load_course(root: Path) -> Course:
@@ -136,24 +148,6 @@ def _blank(value: object) -> bool:
     return value is None or value == "" or value == [] or value == {}
 
 
-DRAFT_SUFFIX = ".draft.md"
-
-
-def is_draft(path: str) -> bool:
-    """Whether a text file is a draft, work in progress kept out of the course: its name ends in .draft.md."""
-    return path.endswith(DRAFT_SUFFIX)
-
-
-def draft_path(file: str) -> str:
-    """The draft of a text file, by name: `lab-1.md` -> `lab-1.draft.md`."""
-    return file.removesuffix(".md") + DRAFT_SUFFIX
-
-
-def drafted_path(draft: str) -> str:
-    """The file a draft is a draft of: `lab-1.draft.md` -> `lab-1.md`."""
-    return draft.removesuffix(DRAFT_SUFFIX) + ".md"
-
-
 def is_placeholder(body: str) -> bool:
     """Whether a file has nothing written under its heading yet (comments aside): a slot in the outline."""
     rest = re.sub(r"<!--.*?-->", "", re.sub(r"^# .*$", "", body, count=1, flags=re.M), flags=re.S)
@@ -161,7 +155,7 @@ def is_placeholder(body: str) -> bool:
 
 
 # Where a file came from, in the words the reference library uses: `url`, where it is online (never a path on
-# someone's computer), `original`, the original kept under raw/, linked from the file, and, on a stub, `pending`, what
+# someone's computer), `original`, the file it was made from, and, on a stub, `pending`, what
 # is needed to bring the material in. Never how it was fetched or converted.
 def is_stub(meta: dict) -> bool:
     """Whether a file stands for material not brought in yet: its metadata says what is pending."""
@@ -169,8 +163,8 @@ def is_stub(meta: dict) -> bool:
 
 
 def taken_ids(nodes: list["Node"], report: "Report") -> set[str]:
-    """The ids a new file may not take: the course's files, and the files its drafts are drafts of."""
-    return {node.id for node in nodes} | {text_id(drafted_path(draft)) for draft in report.drafts}
+    """The ids a new file may not take: the course's files' own."""
+    return {node.id for node in nodes}
 
 
 def text_id(path: str) -> str:
@@ -217,9 +211,9 @@ def _fill(node: Node, root: Path, course: Course, report: Report) -> None:
     else:
         report.error(rel, f"type '{declared}' is not a type declared in {MANIFEST} "
                           f"(declared: {', '.join(course.item_types)})")
-    # Required fields wait while a file has no content yet: a placeholder (nothing under its heading), a stub
-    # waiting for material (`pending`), or a draft, which is half-written by nature.
-    if node.type and not (is_draft(rel) or is_placeholder(body) or is_stub(meta)):
+    # Required fields wait while a file has no content yet: a placeholder (nothing under its heading) or a stub
+    # waiting for material (`pending`).
+    if node.type and not (is_placeholder(body) or is_stub(meta)):
         for name in course.spec(node.type).required:
             if _blank(meta.get(name)):
                 report.warn(rel, f"'{name}' is required for type '{node.type}'")
@@ -234,8 +228,8 @@ def _fill(node: Node, root: Path, course: Course, report: Report) -> None:
 def collect_links(node: Node, body: str, root: Path, report: Report) -> None:
     """Check every relative link in a file and record the markdown files it leads to.
 
-    A link to anything in the repo must lead somewhere: another file, a picture, a folder. A link
-    may not leave the repo, such as into the reference library or a downloads folder: it works on
+    A link must lead somewhere: another file of the course, a picture, a folder, one of the instructor's own files. It
+    may not lead further than their folder, such as into the reference library or a downloads folder: it works on
     one machine only, so what it points at belongs in the course's media/.
     """
     root = root.resolve()
@@ -248,10 +242,12 @@ def collect_links(node: Node, body: str, root: Path, report: Report) -> None:
         if not resolved.exists():
             report.warn(node.path, f"link to '{target}' does not exist")
             continue
-        if not resolved.is_relative_to(root):
-            report.warn(node.path, f"link to '{target}' leads outside the course repo; copy what it points at into "
+        if not resolved.is_relative_to(files_home(root)):
+            report.warn(node.path, f"link to '{target}' leads outside the folder the course is in; copy what it points at into "
                                    f"{MEDIA_DIR}/, credit it in text/credits.md, and link to that")
             continue
+        if not resolved.is_relative_to(root):
+            continue  # one of the instructor's own files, which the course is about
         if resolved.is_dir() and (resolved / HOME_FILE).is_file():
             resolved = resolved / HOME_FILE
         if resolved.suffix.lower() == ".md" and resolved.is_file():
@@ -270,9 +266,6 @@ def scan(root: Path, course: Course) -> tuple[list[Node], Report]:
         rel = path.relative_to(root).as_posix()
         node = Node(id=text_id(rel), title=text_id(rel), type="", path=rel)
         _fill(node, root, course, report)
-        if is_draft(rel):
-            report.drafts.append(rel)  # checked like any file, but not part of the course
-            continue
         nodes.append(node)
         report.items += 1
     return nodes, report
@@ -389,17 +382,7 @@ def validate(root: Path) -> Report:
     units, unplaced = found
     listed = set(listed_files(units))
     for file in sorted(listed - files):
-        if is_draft(file):
-            report.warn(HOME_FILE, f"the outline lists the draft {TEXT_DIR}/{file}; a draft is not part of the course "
-                                   f"until `course draft accept` puts it in place")
-        else:
-            report.warn(HOME_FILE, f"the outline lists {TEXT_DIR}/{file}, which does not exist")
-    drafts = set(report.drafts)
-    for node in nodes:
-        for target in node.links:
-            if target in drafts:
-                report.warn(node.path, f"links to the draft {target}, which is not part of the course; link to the "
-                                       f"file it is a draft of, or accept the draft first")
+        report.warn(HOME_FILE, f"the outline lists {TEXT_DIR}/{file}, which does not exist")
     for node in nodes:
         if node.file in listed:
             continue

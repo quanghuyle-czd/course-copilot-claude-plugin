@@ -11,7 +11,7 @@ from pathlib import Path
 from urllib.parse import unquote, urljoin
 from xml.etree import ElementTree
 
-from course_copilot import frontmatter
+from course_copilot import frontmatter, textfile
 from course_copilot.markdown import fenced_lines, link_target
 from course_copilot.convert import ConvertError, glyphs, images, pages as page_text
 from course_copilot.markdown import first_heading
@@ -108,9 +108,9 @@ def parse_file(path: Path, rel: str, media_base: str | None = None) -> Parsed:
 def _parse_any(path: Path, rel: str, media_base: str | None) -> Parsed:
     suffix = path.suffix.lower()
     if suffix in TEXT_SUFFIXES:
-        return _parse_text(path.read_text(encoding="utf-8", errors="replace"), rel, suffix)
+        return _parse_text(textfile.read(path), rel, suffix)
     if suffix in HTML_SUFFIXES:
-        html = path.read_text(encoding="utf-8", errors="replace")
+        html = textfile.read(path)
         if _TEMPLATE.search(html):
             return _parse_code(path, rel, suffix)  # a page template is code: read as a web page, its code is lost
         return _parse_html(html, rel)
@@ -373,7 +373,7 @@ def _parse_code(path: Path, rel: str, suffix: str) -> Parsed:
     if size > MAX_CODE_BYTES:
         raise ConvertError(f"{path.name} is {size // 1000} KB, more than {MAX_CODE_BYTES // 1000} KB: a dataset or generated "
                            f"file rather than text worth reading; describe it in markdown instead")
-    return _fenced(path.read_text(encoding="utf-8", errors="replace"), rel, CODE_LANGUAGES.get(suffix, suffix.lstrip(".")))
+    return _fenced(textfile.read(path), rel, CODE_LANGUAGES.get(suffix, suffix.lstrip(".")))
 
 
 TABLE_ROWS = 200  # a CSV or TSV too long to hold whole is held as its header and this many rows, as hold_large.py does
@@ -813,7 +813,7 @@ def _escape_angles(text: str) -> str:
     for line, code in fenced_lines(text.split("\n")):
         if not code:
             parts = line.split("`")
-            line = "`".join(re.sub(r"<(?=[A-Za-z/])(?!https?:)", r"\\<", part) if index % 2 == 0 else part
+            line = "`".join(re.sub(r"(?<!\]\()<(?=[A-Za-z/])(?!https?:)", r"\\<", part) if index % 2 == 0 else part
                             for index, part in enumerate(parts))
         out.append(line)
     return "\n".join(out)
@@ -934,7 +934,12 @@ def _parse_docx(path: Path, rel: str, media_base: str | None = None) -> Parsed:
     # mammoth raises many different error types on damaged files; report them all the same way.
     try:
         with path.open("rb") as file:
-            html = mammoth.convert_to_html(file, convert_image=mammoth.images.img_element(keep)).value
+            html = mammoth.convert_to_html(file, convert_image=mammoth.images.img_element(keep),
+                                           style_map="p[style-name='Title'] => h1.title:fresh").value
+        if '<h1 class="title">' in html:
+            # Word's title is a style of its own, above headings of level 1: here it is the one top heading.
+            html = re.sub(r"<(/?)h([1-5])>", lambda tag: f"<{tag[1]}h{int(tag[2]) + 1}>", html)
+            html = re.sub(r'<h1 class="title">(.*?)</h2>', r"<h1>\1</h1>", html, flags=re.S)
         title = author = None
         with zipfile.ZipFile(path) as archive:
             if "docProps/core.xml" in archive.namelist():

@@ -8,7 +8,7 @@
     {
       "name": "course-copilot",
       "source": "./",
-      "description": "Skills and a CLI for building courses with coding agents, one repo per course."
+      "description": "An index and context layer over the course you already have, so a coding agent can work on it with you."
     }
   ]
 }

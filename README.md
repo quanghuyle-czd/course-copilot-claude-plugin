@@ -1,23 +1,22 @@
 # course-copilot
 
-A small harness for building courses with coding agents. One repo is one course; this repo is the tool that works on them.
+An index and context layer that lets a coding agent work on a course where the instructor keeps it. The instructor's own slides, handouts and documents are the course; course-copilot adds one folder beside them that says what each file holds, how the course fits together and how it is taught. This repo is the tool.
 
 It has two parts:
 
-- a Claude Code plugin: skills for onboarding (creating a course or importing an existing one), setting a course's format, outlining, drafting, reviewing and finding references, and three hooks: when a session opens in a course, the agent is told where the course stands (`course status`: its files, its problems counted, and which sections of `context.md` and `style.md` are still empty); after each edit, the homepage is refreshed and the edited file checked, stopping the agent only for a broken structure and passing gaps such as blank required fields back as notes; and when the agent finishes a turn, every course file the turn changed, by any means, is checked the same way
+- a Claude Code plugin: skills for onboarding (creating a course or importing an existing one), setting a course's format, outlining, writing, reviewing and finding references, and three hooks: when a session opens in a course's folder, the index is brought up to date with the files and the agent is told where the course stands (`course status`: its files, its problems counted, and which sections of `context.md` and `style.md` are still empty); after each edit, the homepage is refreshed and the edited file checked, stopping the agent only for a broken structure and passing gaps such as blank required fields back as notes; and when the agent finishes a turn, the index follows whatever files the turn changed, and every course file the turn changed, by any means, is checked the same way
 - a Python CLI, `course`, that any agent with a shell can call; every command prints JSON
 
 ## Start a course
 
 With the plugin enabled:
 
-1. Make an empty folder for the course. Put any material you already have for it inside, if you like.
-2. Open Claude Code in that folder.
-3. Ask it to set up a course. The onboarding skill imports what you have or interviews you, and creates the course in that folder.
+1. Open Claude Code in the folder where you keep the course's files, or in an empty folder for a new course.
+2. Ask it to set up a course. The onboarding skill reads what you have or interviews you, and adds a folder there, `course-copilot/`. Your files stay where they are.
 
-The folder is the course: every command acts on the course in the folder it runs in. Nothing is downloaded besides the tool's Python packages on first run; the presets ship with the plugin.
+Commands act on the course in the folder they run in. Nothing is downloaded besides the tool's Python packages on first run; the presets ship with the plugin.
 
-Every course has a `.claude/settings.json` naming the plugin and its marketplace, so whoever opens a copy of the course in Claude Code, such as a co-instructor, is offered the plugin without installing it first. A folder that already had one keeps its settings and gains these two entries.
+Setup also puts a short `AGENTS.md` in your folder, unless you have one, which tells an assistant without the plugin where the index is, and a hidden `.claude/settings.json`, there and in `course-copilot/`, naming the plugin and its marketplace, so whoever you share either with, such as a co-instructor, is offered the plugin when they open it in Claude Code. A folder that already had these settings keeps them and gains two entries.
 
 Without an agent, the same starting point is:
 
@@ -29,7 +28,7 @@ Presets are starting points: `semester` (weeks of lectures, labs and assignments
 
 ## What it needs
 
-The tool runs on Linux, macOS and Windows. It needs [uv](https://docs.astral.sh/uv/) on your `PATH`; the first run builds its environment, which takes a few seconds, and later runs take a fraction of one. `bin/course` is the wrapper for macOS, Linux and Git Bash, and `bin/course.cmd` for PowerShell and cmd. On Windows, install [Git for Windows](https://gitforwindows.org/) so Claude Code has a bash shell; without it Claude Code falls back to PowerShell, which the tool also supports.
+The tool runs on Linux, macOS and Windows. It needs [uv](https://docs.astral.sh/uv/) on your `PATH`; the first run builds its environment, which takes a few seconds, and later runs take a fraction of one. `bin/course` is the wrapper for macOS, Linux and Git Bash, and `bin/course.cmd` for PowerShell and cmd. On Windows, install [Git for Windows](https://gitforwindows.org/) so Claude Code has a bash shell: the plugin's hooks run in it. Without it Claude Code falls back to PowerShell, where the `course` tool still works but the hooks do not. If uv is missing, the hooks stay quiet, and a session opened in a course tells the agent, which can offer to install it.
 
 Two optional programs let an agent look at pages as well as read them. Nothing fails without them; the tool says what could not be shown.
 
@@ -61,9 +60,17 @@ finals: {from: 2026-12-07, to: 2026-12-11}
 
 `course calendar` gives the date of every meeting, week by week, and the meetings that fall on days without classes. `course validate` checks the dates.
 
-## What a course repo looks like
+## What it adds to your folder
 
-A course is laid out like a course in the reference library, so the same tools and habits work on both:
+```
+Databases 2025/          # your folder: the course itself
+├── Week 1/lecture-1.pptx
+├── Week 3/lab-3.docx    # new work is written here too, by you or the agent
+├── Exams/
+└── course-copilot/      # the index, and what to know about the course
+```
+
+`course-copilot/` is laid out like a course in the reference library, so the same tools and habits work on both:
 
 ```
 my-course/
@@ -72,9 +79,9 @@ my-course/
 ├── style.md       # how it is written and taught, with exemplars, and kinds of file it builds its own way
 ├── course.yaml    # settings: details and types
 ├── AGENTS.md      # the rules every agent follows in this repo
-├── text/          # every file of the course, content and course-wide documents alike: <id>.md
-├── raw/           # the originals text was converted from
-├── media/         # pictures, recordings, code and data the text links to
+├── text/          # the text of each of your files, linked to it, with notes about it: <id>.md
+├── sources/       # links to online material (.link.md), and copies of files brought in from elsewhere
+├── media/         # pictures taken from your files, and others the text links to
 ```
 
 The outline is the course's order and grouping, in the same form as a reference's: a `### ` heading per unit, a line per file, the files that go with one indented beneath it, and tags saying when it happens, whether it is optional, its track and its topics.
@@ -108,7 +115,17 @@ types:
 
 Nothing is stored twice. A file's path under `text/` gives its id (`text/why-we-sample.md` is `why-we-sample`), its first `# heading` gives its title, and its place in the outline gives its order. So a file's metadata block gives its `type`, plus any other fields the course wants, such as a graded file's `assessment`.
 
-Every file in `text/` is part of the course, except drafts. A draft, `text/<id>.draft.md`, is work in progress: nothing lists it or links to it, and `course validate` checks it for errors but not for blanks. New content and revisions are written in a draft (`course draft start <id>` copies the file) and put in place with `course draft accept <id>`, once `course draft diff <id>` shows what changes. A file with nothing under its heading is a placeholder, and one whose metadata has `pending` is a stub waiting for material; neither needs its required fields yet.
+**Your files are the course.** Both you and the agent work on them directly, and if a file and the index disagree, the file is right. A text file in the index links to yours as `original`. Its text is made again whenever yours changes, when a session opens and after each turn; its metadata, such as objectives and references, is kept. So nothing is written in the text itself, and if someone does write there, it is left alone and pointed out rather than replaced. Notes it took from the file's own metadata are taken again only when the file changes them. Moved, renamed and renumbered files are followed, and new ones are pointed out, in the folders you agree on, listed under `materials` in `course.yaml` (`course materials list` shows all of this).
+
+New work goes in your folders, in the format you use for its kind, and `course adopt <file> --for <id>` ties it to its place in the outline. Until then its entry is a placeholder.
+
+The agent works on your only copy. It is told to say what it will change in a file you have, and ask first, unless you just asked for exactly that; nothing enforces it beyond Claude Code's own permissions. The tool itself never changes, moves or replaces one of your files. There is no undo here: keep the folder somewhere with version history, such as OneDrive or Google Drive.
+
+`course-copilot/` can also be shared on its own, without the grades, student work or exam keys beside it: a colleague who opens a copy can read and search the text of the course, but needs your files too to work on it.
+
+Material that lives online has a small `.link.md` file with its address and the date it was last read; the tool cannot see whether it has changed, but an agent that can open it can check. A course made before 0.5, a repo of its own with originals in `raw/`, has to be migrated.
+
+A file in `text/` with nothing under its heading is a placeholder, and one whose metadata has `pending` is a stub waiting for material; neither needs its required fields yet.
 
 The tool checks a course against what it declares, nothing more, and grades what it finds. Errors break the structure it relies on: a missing metadata block, an undeclared type. Warnings are gaps a course fills in as it goes: required fields still blank, links to files that do not exist yet, a title written two ways, files in no unit of the outline. `course validate` fails on errors, and on warnings too with `--strict`.
 
@@ -125,7 +142,7 @@ Install it once, in Claude Code, from this repo's marketplace; it is then availa
 
 The plugin also connects Claude Code to a library of reference courses, an MCP server at `https://course.concepedia.online/mcp`: the agent can search other courses' slides, notes and assignments, and the books and papers they use, while it designs and writes yours. `/mcp` shows whether it is connected.
 
-While developing, load it straight from this folder when starting Claude Code in a course repo:
+While developing, load it straight from this folder when starting Claude Code in a course's folder:
 
 ```bash
 claude --plugin-dir /path/to/course-copilot
@@ -149,14 +166,16 @@ uv tool install --editable .
 
 | Command | What it does |
 |---|---|
-| `init [PATH] --title T [--preset P]` | Turn a folder into a course repo, under git unless it already is |
+| `init [PATH] --title T [--preset P]` | Add `course-copilot/` to a folder |
 | `calendar` | The course's term week by week from `text/calendar.md`: every meeting date, and the days without classes |
-| `outline [--meta]` | The course's outline as data, as `organize` takes it, the files in no unit, every file, and the drafts, with each file's metadata on request |
+| `outline [--meta]` | The course's outline as data, as `organize` takes it, the files in no unit, and every file, with each file's metadata on request |
 | `organize OUTLINE` | Replace the outline: units, order, files under files, when, topics, parts and graded files' assessment, checked whole first |
 | `add TYPE TITLE [--unit U \| --after ID \| --under ID]` | Create a text file of a type and place it in the outline |
 | `add --from FILE` | Add a whole outline, with its metadata, from a YAML or JSON file; an item with `type` makes a file, and one with `source` takes its text from that file, which is how a course is imported |
-| `draft start ID`, `draft diff ID`, `draft accept ID` | Work on a file in a draft, `text/<id>.draft.md`, kept out of the course; see how it differs; put it in place (with `--unit`, `--after` or `--under` for a new file) |
-| `draft list` | Every draft, the file it is a draft of, and whether the course has that file yet |
+| `adopt FILE --for ID` | Make a file the one a planned entry stands for; the entry keeps its place and metadata |
+| `materials list` | What the index has not caught up with: files changed, new, moved or gone, and online material with the date it was last read |
+| `materials refresh [FILE] [--replace-edits]` | Bring the index up to date with the files, all of them or one |
+| `materials done FILE...` | Set a new file aside, or keep the text of a changed one as it is |
 | `adopt SOURCE... --type T [--unit U \| --after ID] [--move]` | Bring existing files or folders into the course: markdown as it is, slides, PDF, Word, HTML and text converted; a folder becomes a unit |
 | `adopt CAPTIONS --type T --recording URL` | Bring in a recorded lecture as a timed transcript from its SRT or WebVTT captions, each section linked to that moment of the recording |
 | `adopt - --type T --origin URL` | Bring in content piped as markdown, written out from a source the tool cannot read itself, with the URL it came from |
@@ -164,7 +183,7 @@ uv tool install --editable .
 | `convert FILE --pdf OUT` | Render a slide deck or Word file to PDF, to look at its pages (needs LibreOffice) |
 | `links [ID] [--ref REF]` | Show what links to what, in both directions, and which files cite a reference |
 | `homepage` | Create `index.md`, or bring its outline up to date with the files |
-| `status` | Where the course stands: files by type, stubs and placeholders not written yet, drafts, problems counted, and the empty sections of `context.md` and `style.md` |
+| `status` | Where the course stands: files by type, stubs and placeholders not written yet, problems counted, and the empty sections of `context.md` and `style.md` |
 | `validate [--strict]` | Check the course against the rules it declares, and every relative link; fails on errors, and on warnings with `--strict` |
 | `schema` | Print the JSON Schema for `course.yaml` |
 | `conventions [--section S]` | The conventions every course follows: details, `context.md` and `style.md`, kinds of file and their sections, the outline, names and links |
