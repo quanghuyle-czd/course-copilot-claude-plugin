@@ -6,3 +6,5 @@ dist/
 *.egg-info/
 .claude/
 .DS_Store
+# Claude Code writes its types here when it loads the plugin from this folder.
+.claude-plugin/types/

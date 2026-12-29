@@ -2,9 +2,10 @@
 
 An index and context layer that lets a coding agent work on a course where the instructor keeps it. The instructor's own slides, handouts and documents are the course; course-copilot adds one folder beside them that says what each file holds, how the course fits together and how it is taught. This repo is the tool.
 
-It has two parts:
+It has three parts:
 
 - a Claude Code plugin: skills for onboarding (creating a course or importing an existing one), setting a course's format, outlining, writing, reviewing and finding references, and three hooks: when a session opens in a course's folder, the index is brought up to date with the files and the agent is told where the course stands (`course status`: its files, its problems counted, and which sections of `context.md` and `style.md` are still empty); after each edit, the homepage is refreshed and the edited file checked, stopping the agent only for a broken structure and passing gaps such as blank required fields back as notes; and when the agent finishes a turn, the index follows whatever files the turn changed, and every course file the turn changed, by any means, is checked the same way
+- a course panel beside the chat in Claude Code: the outline, each file with what it is about, what is still to add, and buttons for common requests
 - a Python CLI, `course`, that any agent with a shell can call; every command prints JSON
 
 ## Start a course
@@ -25,6 +26,20 @@ uv run course init ../my-course --title "My course" --preset semester
 ```
 
 Presets are starting points: `semester` (weeks of lectures, labs and assignments, the default), `self-paced` (modules of lessons and quizzes) and `workshop` (a flat run of sessions and exercises). Everything a preset writes can be edited.
+
+## The course panel
+
+A session opened in a course's folder shows the course beside the chat. A press on a unit or a file opens it in place: a file shows what it is about, opens in Claude's viewer where the app has one, and lists what goes with it. The title of anything still to add is in amber, and the count at the top lists it all.
+
+| Button | What it does |
+|---|---|
+| Audit all, and Audit on a unit | Asks for a review of the course, or of that unit: gaps, ordering, objectives not covered |
+| Check files | Runs `course validate --strict` and shows what it found |
+| New | Asks for a new unit, or a file of one of the course's types |
+| Import | Asks to bring in files you have, copied into the course or linked where they are |
+| Compare | Asks how other courses teach what is in that unit, from the reference library |
+
+Apart from Check files and opening a file, a button only writes a request in the message box; nothing happens until you send it. After you close the panel, "Course Panel" above the message box or `/course-panel` brings it back, and `/course-panel <folder>` shows a course from anywhere. It works in the desktop app and in a terminal, and needs a version of Claude Code that runs plugin modules. It does not appear in Claude chats or Cowork.
 
 ## What it needs
 
@@ -213,6 +228,8 @@ A course records what it used by reference id: in each file's `references` metad
 
 ```bash
 uv run pytest
+claude plugin validate .
+claude plugin test .   # the course panel
 ```
 
 Not built yet: source-of-truth adapters for external systems.
