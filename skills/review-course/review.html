@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Course review</title>
+<meta name="claude:search" content="A review of a course: every finding in one table, with its priority, where it is and a suggested fix. A reader scans it by priority or looks a finding up by number. A plain page with one ruled table. Also called a course audit.">
+<style>
+:root { color-scheme: light dark; --bg: light-dark(#fff, #14181f); --fg: light-dark(#14181f, #edf0f5); --muted: light-dark(#586070, #a3abb9);
+  --line: light-dark(#dde1e8, #323947); --accent: light-dark(#1f4280, #a9c4f5); }
+:root[data-theme=light] { color-scheme: light; } :root[data-theme=dark] { color-scheme: dark; }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, sans-serif; overflow-wrap: break-word; }
+main { max-width: 76rem; margin: 0 auto; padding: 2.2rem 1.8rem 2.5rem; }
+h1 { font: 500 2rem/1.15 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; margin: 0 0 .3rem; }
+p, ul { margin: 0; } ul { list-style: none; padding: 0; }
+.about, footer { color: var(--muted); font-size: .9rem; }
+#state { max-width: 46rem; margin-top: 1rem; font-size: 1.08rem; }
+table { width: 100%; margin-top: 1rem; border-collapse: collapse; table-layout: fixed; }
+.n { width: 2.6rem; } .where { width: 25%; } .fix { width: 28%; }
+th, td { padding: .7rem 1.2rem .7rem 0; text-align: left; vertical-align: top; }
+th:last-child, td:last-child { padding-right: 0; }
+tr { border-bottom: 1px solid var(--line); break-inside: avoid; }
+thead th { padding-block: .4rem; color: var(--muted); font-size: .87rem; font-weight: 500; }
+tbody th { padding: 1.5rem 0 .45rem; color: var(--accent); font-size: 1.05rem; font-weight: 600; }
+tbody th span { margin-left: .35rem; color: var(--muted); font-weight: 400; }
+td.n, td.where, td p { color: var(--muted); }
+td b { font-weight: 600; } td.where li + li { margin-top: .35rem; }
+code { font: .9em ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap: anywhere; }
+h2 { margin: 1.8rem 0 .3rem; font-size: 1rem; font-weight: 600; }
+#unread { color: var(--muted); } footer { margin-top: 1.8rem; }
+@media (max-width: 44rem) {
+  main { padding: 1.5rem 1.1rem; } thead { display: none; } table, tbody { display: block; }
+  tr { display: grid; grid-template-columns: 2.4rem 1fr; padding: .7rem 0; } tr.group { display: block; padding: 0; } tr.group th { display: block; }
+  td { grid-column: 2; padding: 0; } td.n { grid-column: 1; } td.where, td.fix { width: auto; margin-top: .4rem; }
+  td.where::before, td.fix::before { display: block; color: var(--muted); font-size: .87rem; }
+  td.where::before { content: "Where"; } td.fix::before { content: "Suggested fix"; } td.where { color: var(--fg); }
+}
+</style>
+</head>
+<body>
+<main>
+<h1 id="course"></h1>
+<p class="about" id="about"></p>
+<p id="state"></p>
+<table id="findings">
+<thead><tr><th class="n">#</th><th>Finding</th><th class="where">Where</th><th class="fix">Suggested fix</th></tr></thead>
+</table>
+<section id="rest"><h2>Not checked</h2><ul id="unread"></ul></section>
+<footer id="foot"></footer>
+</main>
+<!-- The review. Only this block is filled in; the page draws it. It is JSON, so write a double quote in a text as \", and "<" as \u003c.
+     Backquotes set code. Findings are numbered in the order given: High first, then Medium, then Low. -->
+<script type="application/json" id="review">
+{
+  "course": "",
+  "date": "",
+  "checked": "",
+  "state": "",
+  "findings": [
+    {"priority": "High", "finding": "", "why": "", "where": [""], "fix": ""}
+  ],
+  "unread": []
+}
+</script>
+<script>
+{
+  const review = JSON.parse(document.getElementById("review").textContent);
+  const at = id => document.getElementById(id);
+  const text = s => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`).replace(/`([^`]+)`/g, "<code>$1</code>");
+  const list = items => items.map(s => `<li>${text(s)}</li>`).join("");
+  document.title = `${review.course} review`;
+  at("course").textContent = review.course;
+  at("about").textContent = `Course review, ${review.date}. Checked: ${review.checked}.`;
+  at("state").textContent = review.state;
+  let n = 0;
+  for (const priority of ["High", "Medium", "Low"]) {
+    const found = review.findings.filter(f => f.priority === priority);
+    if (!found.length) continue;
+    at("findings").insertAdjacentHTML("beforeend", `<tbody><tr class="group"><th colspan="4">${priority} <span>${found.length}</span></th></tr>` + found.map(f =>
+      `<tr><td class="n">${++n}</td><td><b>${text(f.finding)}</b><p>${text(f.why)}</p></td><td class="where"><ul>${list(f.where)}</ul></td><td class="fix">${text(f.fix)}</td></tr>`).join("") + "</tbody>");
+  }
+  at("findings").hidden = !n;
+  at("unread").innerHTML = list(review.unread);
+  at("rest").hidden = !review.unread.length;
+  at("foot").textContent = `This is a snapshot from ${review.date}. Nothing in the course was changed.`;
+}
+</script>
+</body>
+</html>
