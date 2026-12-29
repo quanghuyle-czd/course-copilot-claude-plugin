@@ -9,16 +9,19 @@ Review reports findings; it does not rewrite content unless the user asks.
 
 It needs a course; where there is none, offer `start-course` instead.
 
-1. Run `course validate --strict` and note its errors and warnings (warnings are the gaps: blank required fields, links to files that do not exist, files in no unit of the outline), then `course outline --meta` for the outline, with when each part happens and what it teaches, and the objectives and other metadata of every file. Validation already checks every link, including those to pictures and folders and those in the homepage's own text, and warns where a file has no heading to give its title; do not repeat those checks by hand.
-2. Read `context.md`, `style.md`, the homepage `index.md` and the course-wide documents (the outline's "Course-wide" unit: syllabus, schedule, policies), then the content files in outline order.
-3. Check each file against its own metadata: is every objective taught, and is every objective practised or assessed? Does the body still have the sections its kind has (the conventions', or `style.md`'s where it gives the kind its own)?
-4. Check across files:
-   - ordering: nothing relies on a concept introduced later
-   - coverage: the content together reaches the course-level outcome
+The index already says what every file is, what it teaches and when it happens. Start there, and open files for a reason: to read a whole course is slow and costly, and finds little that these steps do not. For a review of one part (a unit, a lecture, an exam), or when the user asks for every file to be read, read all of that part, and use the index for the rest of the course around it.
+
+1. **Get the index, once.** Read `context.md` and `style.md`, then run `course validate --strict` and `course outline --meta`. That outline has everything: the units in order, when each part happens, and every file's objectives and other metadata; do not also run `course outline`. `course coverage` joins what is taught to the questions that check it. The warnings are gaps: blank required fields, links to files that do not exist, files in no unit. Validation already checks every link; do not repeat that by hand.
+2. **Check the structure, from the index alone.** Note what looks wrong and which file would settle it.
+   - coverage: every course goal is taught somewhere, and every objective is then practised or assessed. `course coverage` lists what nothing checks; where something does, read its questions against each objective, as one objective of a lecture can be left out while the others are checked. Say which gaps matter, going by the course's goals, rather than list them all. If it says work is `without_covers`, read that work before you call anything unchecked, and offer to note what it covers
+   - ordering: nothing relies on, or tests, a concept that comes later
    - overlap: the same material is not taught twice
-   - fit: level and tone match the audience and how the course is taught in `context.md`
-   - style: voice, notation, terms and the way ideas are introduced match `style.md` and its exemplars; name the rule a passage breaks
-   - consistency: the syllabus, schedule and homepage overview agree with the content
-5. Run `course links` to find content nothing links to. Check sources: every id in a file's `references` field exists in the reference library (`get_course` finds it), and a file that leans on outside material lists it there.
-6. Report findings most serious first, each with the file path and a concrete suggested fix. Say plainly which files you did not read.
+   - missing: a file that is only a stub or a link, or a set with one absent, such as an assignment without solutions
+   - consistency: the syllabus, schedule and homepage agree with the outline
+3. **Read what students are graded on**: the assignments, projects and exams, with their solutions and "How students did" if there is one. A mistake here costs students most. Work out the answers rather than trusting the key, and run what can be run, such as code or a query. Where files look like versions of each other (an exam and its retry, an old copy and a new one), compare them with a script first and read only one, and what differs in the other.
+4. **Open a lecture or reading only to settle a question** from steps 2 and 3: whether a term is taught before it is tested, or what a slide says that an answer contradicts. Search `text/` for the term, and read the part around it, not the file. Prefer slides to a transcript of the same lecture. For how it is taught, sample two or three files, those least like the exemplars in `style.md` going by the index, and name the rule a passage breaks.
+5. **Check sources**, where files have a `references` field: every id exists in the reference library (`get_course` finds it).
+6. **Report findings** most serious first, each with the file path, how you know, and a concrete suggested fix. Check each one against the user's own file before you report it. Say plainly what you did not read, and offer to read a unit closely where that could matter.
 7. Review changes nothing on its own. A fix the user wants is made in their own file (see the `draft-content` skill), once they agree to it. Name that file in the finding, with its text's path only where there is no other.
+
+Read files from `text/` directly, each one once. Do not gather whole types of file into bundles to read through.

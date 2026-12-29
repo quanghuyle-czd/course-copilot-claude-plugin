@@ -208,7 +208,7 @@ A multi-week project.
 - **Submission**
 
 ### Quiz
-A short graded or practice check; a test sat in class is an exam, even where the course calls it a quiz. Its `covers` field lists the ids of the files it checks.
+A short graded or practice check; a test sat in class is an exam, even where the course calls it a quiz.
 - **Questions**: at least one per objective being checked.
 - **Answers**: the answer and a one-line explanation for each question.
 
@@ -275,6 +275,14 @@ gives it as data and `course organize` takes it back.
   weight is a share of, when it is not the final grade. A retake has `retry_of`, the file it retakes, and `score_cap`.
   `course validate` says how each is written.
   What is said of graded work goes here, not beside it in the file's metadata.
+- **covers**, in the metadata of whatever checks students' learning (a quiz, assignment, exam, project or lab): the id of
+  each file whose objectives it checks, with the questions that do, each a few words saying what the student does.
+  `course coverage` joins it to the `objectives` of those files. Name only what a question truly needs; list each id
+  under the lecture that teaches it, not also under those that mention it. An introduction counts too, where a question meets one of its own objectives. Change it when the questions change.
+  ```yaml
+  covers:
+    lecture-4-joins: ["Q1: read the result of an outer join", "Q3: write a join of three tables"]
+  ```
 - **topics**: what a unit teaches, three to six words, lowercase, in the words the subject's courses share rather than
   the unit's title (`topics: [functional dependencies, normalization, bcnf]`). On the unit by default; on its items
   where a unit is too broad to tag well. The library's `find_topic` tool lists the words its courses use; prefer those.

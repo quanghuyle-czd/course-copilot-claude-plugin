@@ -1628,3 +1628,44 @@ def test_a_link_into_the_library_is_not_taken_for_a_missing_file(built: Path):
     page.write_text(page.read_text(encoding="utf-8") + "\nSee [Lohr, ch. 2](ref:lohr-sampling-3e).\n", encoding="utf-8")
     payload = ok("validate", "--path", built)
     assert not any("lohr-sampling-3e" in str(problem) for problem in payload["warnings"] + payload["errors"])
+
+
+def test_output_is_json_with_short_records_on_one_line():
+    from course_copilot.cli import _lay_out
+
+    record = {"id": "lecture-1", "when": date(2027, 1, 19), "topics": ["joins", "caf\u00e9"]}
+    laid_out = _lay_out({"ok": True, "files": [record] * 9, "none": [], "note": "x" * 200})
+    read = json.loads(laid_out)
+    assert read["files"] == [{**record, "when": "2027-01-19"}] * 9 and read["none"] == [] and len(read["note"]) == 200
+    assert laid_out.count('"id": "lecture-1", "when"') == 9 and "caf\u00e9" in laid_out
+
+
+def test_coverage_joins_what_is_taught_to_what_checks_it(built: Path):
+    def fill(file: str, meta: dict) -> None:
+        path = built / "text" / file
+        kept, body = frontmatter.split(path.read_text(encoding="utf-8"))[:2]
+        path.write_text(f"---\n{yaml.safe_dump({**(kept or {}), **meta})}---\n{body}", encoding="utf-8", newline="\n")
+
+    for title in ("Check", "Retake", "Final"):
+        ok("add", "quiz", title, "--unit", "Basics", "--path", built)
+    outline = ok("outline", "--path", built)["outline"]
+    outline["units"][1]["items"] = [{"file": "check", "when": "week 1", "items": [{"file": "retake"}]}, {"file": "intro", "when": "week 2"},
+                                    {"file": "next-steps", "when": "week 3"}, {"file": "final", "when": "week 4"}]
+    ok("organize", "-", "--path", built, stdin=yaml.safe_dump(outline))
+    fill("intro.md", {"objectives": ["Find a mean"]})
+    fill("next-steps.md", {"objectives": ["Find a median"]})
+    fill("check.md", {"covers": {"intro": ["Q1: find a mean"], "gone": []}, "assessment": {"graded": True}})
+    fill("retake.md", {"covers": ["next-steps"], "assessment": {"retry_of": "check"}})
+    fill("final.md", {"assessment": {"graded": True}})
+
+    found = ok("coverage", "--path", built)
+    assert found["never_checked"] == ["next-steps"]  # a retake checks nothing new
+    assert found["taught"][0] == {"id": "intro", "when": "week 2", "week": 2, "objectives": ["Find a mean"], "checked_by": [
+        {"file": "check", "when": "week 1", "week": 1, "before_taught": True, "questions": ["Q1: find a mean"]}]}
+    assert found["covers_unknown_files"] == [{"file": "check", "covers": "gone"}] and found["without_covers"] == ["final"]
+
+    # A plain list of ids says it too, without the questions.
+    fill("final.md", {"covers": ["next-steps"]})
+    found = ok("coverage", "--path", built)
+    assert found["never_checked"] == [] and "without_covers" not in found
+    assert found["taught"][1]["checked_by"] == [{"file": "final", "when": "week 4", "week": 4}]

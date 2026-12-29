@@ -4,7 +4,7 @@ An index and context layer that lets a coding agent work on a course where the i
 
 It has three parts:
 
-- a Claude Code plugin: skills for onboarding (creating a course or importing an existing one), setting a course's format, outlining, writing, reviewing and finding references, and three hooks: when a session opens in a course's folder, the index is brought up to date with the files and the agent is told where the course stands (`course status`: its files, its problems counted, and which sections of `context.md` and `style.md` are still empty); after each edit, the homepage is refreshed and the edited file checked, stopping the agent only for a broken structure and passing gaps such as blank required fields back as notes; and when the agent finishes a turn, the index follows whatever files the turn changed, and every course file the turn changed, by any means, is checked the same way
+- a Claude Code plugin: skills for onboarding (creating a course or learning an existing one from its files), setting a course's format, outlining, writing, reviewing and finding references, and three hooks: when a session opens in a course's folder, the index is brought up to date with the files and the agent is told where the course stands (`course status`: its files, its problems counted, and which sections of `context.md` and `style.md` are still empty); after each edit, the homepage is refreshed and the edited file checked, stopping the agent only for a broken structure and passing gaps such as blank required fields back as notes; and when the agent finishes a turn, the index follows whatever files the turn changed, and every course file the turn changed, by any means, is checked the same way
 - a course panel beside the chat in Claude Code: the outline, each file with what it is about, what is still to add, and buttons for common requests
 - a Python CLI, `course`, that any agent with a shell can call; every command prints JSON
 
@@ -13,7 +13,7 @@ It has three parts:
 With the plugin enabled:
 
 1. Open Claude Code in the folder where you keep the course's files, or in an empty folder for a new course.
-2. Ask it to set up a course. The onboarding skill reads what you have or interviews you, and adds a folder there, `course-copilot/`. Your files stay where they are.
+2. If the folder holds your course, ask it to learn the course, or run `/course-copilot:learn-course`. It sorts the files itself, shows you the outline once, and sets it up when you agree. In an empty folder, ask it to set up a course, and it interviews you. Either way it adds one folder there, `course-copilot/`, and your files stay where they are.
 
 Commands act on the course in the folder they run in. Nothing is downloaded besides the tool's Python packages on first run; the presets ship with the plugin.
 
@@ -36,7 +36,7 @@ A session opened in a course's folder shows the course beside the chat. A press 
 | Audit all, and Audit on a unit | Asks for a review of the course, or of that unit: gaps, ordering, objectives not covered |
 | Check files | Runs `course validate --strict` and shows what it found |
 | New | Asks for a new unit, or a file of one of the course's types |
-| Import | Asks to bring in files you have, copied into the course or linked where they are |
+| Add files | Asks to add files you have, copied into the course or linked where they are |
 | Compare | Asks how other courses teach what is in that unit, from the reference library |
 
 Apart from Check files and opening a file, a button only writes a request in the message box; nothing happens until you send it. After you close the panel, "Course Panel" above the message box or `/course-panel` brings it back, and `/course-panel <folder>` shows a course from anywhere. It works in the desktop app and in a terminal, and needs a version of Claude Code that runs plugin modules. It does not appear in Claude chats or Cowork.
@@ -197,7 +197,7 @@ uv tool install --editable .
 | `outline [--meta]` | The course's outline as data, as `organize` takes it, the files in no unit, and every file, with each file's metadata on request |
 | `organize OUTLINE` | Replace the outline: units, order, files under files, when, topics, parts and graded files' assessment, checked whole first |
 | `add TYPE TITLE [--unit U \| --after ID \| --under ID]` | Create a text file of a type and place it in the outline |
-| `add --from FILE` | Add a whole outline, with its metadata, from a YAML or JSON file; an item with `type` makes a file, and one with `source` takes its text from that file, which is how a course is imported |
+| `add --from FILE` | Add a whole outline, with its metadata, from a YAML or JSON file; an item with `type` makes a file, and one with `source` takes its text from that file, which is how an existing course is set up |
 | `adopt FILE --for ID` | Make a file the one a planned entry stands for; the entry keeps its place and metadata |
 | `materials list` | What the index has not caught up with: files changed, new, moved or gone, and online material with the date it was last read |
 | `materials refresh [FILE] [--replace-edits]` | Bring the index up to date with the files, all of them or one |

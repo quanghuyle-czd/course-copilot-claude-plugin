@@ -15,8 +15,8 @@ const MISSING = 'warning'
 const ADD = 'add'
 
 // Course Copilot copies a file from outside the course's folder, and follows one it can reach through a symlink there.
-const importInto = (place: string) =>
-  `Import files into ${place}. Ask me whether to copy them (recommended) or link to their folder with a symlink. The files: `
+const addFilesTo = (place: string) =>
+  `Add files to ${place}. Ask me whether to copy them (recommended) or link to their folder with a symlink. The files: `
 
 const START: PanelView = {
   path: '', isShown: false, isLoading: false, problem: '', list: 'course', unit: '', trail: [], added: 0, isChecking: false, check: null,
@@ -283,7 +283,7 @@ export const register: Register = on => {
       const links = [
         { key: 'audit-unit', label: 'Audit', text: `Audit ${name} for gaps, ordering problems and objectives that are not covered.` },
         { key: 'compare', label: 'Compare', text: `Find how other university courses teach what is in ${name}, and compare.` },
-        { key: 'import-unit', label: 'Import', text: importInto(name) },
+        { key: 'add-files-unit', label: 'Add files', text: addFilesTo(name) },
       ]
       return (
         <Box gap={1} alignItems="center">
@@ -461,7 +461,7 @@ export const register: Register = on => {
             </Button>
             <Button key="check" onPress={() => runCheck($)}>{now.isChecking ? 'Checking…' : 'Check files'}</Button>
             {addMenu()}
-            <Button key="import" onPress={() => draft($, importInto(theCourse))}>Import</Button>
+            <Button key="add-files" onPress={() => draft($, addFilesTo(theCourse))}>Add files</Button>
           </Box>
           {now.problem && <Text color="error">Could not read the course again: {now.problem}</Text>}
           {now.check && checkResult(now.check)}

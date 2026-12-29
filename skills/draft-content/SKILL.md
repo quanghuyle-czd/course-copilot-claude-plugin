@@ -36,6 +36,7 @@ If the only version is online, or in a format nothing here can write, give the u
 
 - Put the id of every reference used in `references` in the entry's metadata, whatever the kind; that is the record. If the file has a Sources section, give each one a line there too: its title and its `source` link. If it has none, do not add one.
 - Fill in the metadata fields `course.yaml` marks as required for this type. Tell the user of any you could not fill honestly, such as one they have not decided: never make one up.
+- For work that checks students, such as a quiz or an exam, write `covers`: which questions check which files (`course conventions --section "The outline"`). `course coverage` shows what nothing checks yet.
 - A video, podcast or other recording stays where it is hosted: link to its URL, at the moment that matters if the library's transcript gives one.
 - Run `course validate`, fix any error, and tell the user which file you wrote or changed and what is in it.
 

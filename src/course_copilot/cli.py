@@ -11,6 +11,7 @@ from pydantic import ValidationError
 
 from course_copilot import frontmatter, homepage
 from course_copilot.content import add_item, link_map, organize, outline
+from course_copilot.coverage import coverage
 from course_copilot.errors import CourseCopilotError
 from course_copilot.model import Course
 from course_copilot.scaffold import DEFAULT_PRESET, init_course, presets
@@ -19,8 +20,20 @@ from course_copilot.workspace import (
 )
 
 
+def _lay_out(value, indent: str = "") -> str:
+    """JSON with whatever fits on a line kept on one: agents read it, and a line for each field is mostly spacing."""
+    flat = json.dumps(value, ensure_ascii=False, default=str)  # a date as 2027-01-19
+    if len(flat) <= 160 or not isinstance(value, (dict, list)):
+        return flat
+    inner = indent + " "
+    if isinstance(value, dict):
+        parts = [f"{json.dumps(str(key), ensure_ascii=False)}: {_lay_out(item, inner)}" for key, item in value.items()]
+        return "{\n" + ",\n".join(inner + part for part in parts) + f"\n{indent}}}"
+    return "[\n" + ",\n".join(inner + _lay_out(item, inner) for item in value) + f"\n{indent}]"
+
+
 def emit(payload: dict, exit_code: int = 0) -> None:
-    click.echo(json.dumps(payload, indent=2, ensure_ascii=False, default=str))  # a date as 2027-01-19
+    click.echo(_lay_out(payload))
     sys.exit(exit_code)
 
 
@@ -153,6 +166,18 @@ def _read_data(stream, what: str):
         return yaml.safe_load(stream.read())
     except yaml.YAMLError as exc:
         fail(f"the {what} is not valid YAML or JSON: {exc}")
+
+
+@main.command("coverage")
+@path_option
+def coverage_cmd(path: Path) -> None:
+    """What each file with objectives teaches, and what checks it, from the `covers` of quizzes, assignments and exams.
+
+    `never_checked` lists the files nothing covers, `before_taught` marks work given before the week it needs, and
+    `without_covers` lists graded work that does not say what it checks.
+    """
+    root, course = open_course(path)
+    emit({"ok": True, **coverage(root, course)})
 
 
 @main.command("conventions")

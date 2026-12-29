@@ -1,6 +1,6 @@
 ---
 name: start-course
-description: Set up a course from the beginning, either by importing an existing course from whatever files, links or connected services hold it, or by creating a new one through a short interview, optionally modelled on an existing course or other material. Use when the user wants to start, create, set up, import, migrate or convert a course, has just installed the tool, or asks for course help in a folder that is not yet a course repo.
+description: Set up a new course through a short interview, optionally modelled on an existing course or other material. Use when the user wants to start, create or set up a course, has just installed the tool, or asks for course help in a folder that is not yet a course repo. When the folder already holds the course's files, use the learn-course skill instead.
 ---
 
 # Course onboarding
@@ -17,7 +17,7 @@ Onboarding can be interrupted and picked up later. Its progress is in the repo, 
 
 - No `course.yaml` here or above: nothing has been done. Start at step 1.
 - `course.yaml` exists but `context.md` still holds only comments: the format is set, the interview is not finished.
-- `course outline` is empty: nothing has been imported or outlined yet.
+- `course outline` is empty: nothing has been learned or outlined yet. If the user has the course's files, use the `learn-course` skill.
 - `style.md` still holds only comments: the style has not been captured.
 - Files carry `pending` in their metadata (`course outline --meta`): those items are still waiting to be brought in.
 
@@ -27,7 +27,7 @@ Do only what is missing, and say what you found already done.
 
 The course is made in the folder this session was opened in, inside a folder of its own there, `course-copilot/`. Everything else in the folder is the user's: onboarding reads it where it is, and moves, renames and changes nothing. Before creating anything, look at the folder:
 
-- The folder where the user keeps this course's files: right. Say, before creating anything, that their files stay as they are and that one folder, `course-copilot/`, will be added, with a one-paragraph `AGENTS.md` that tells other AI assistants where the index is, and a hidden settings file, `.claude/settings.json`, that offers this plugin to anyone they share the folder with. Suggest they keep the folder somewhere with version history, such as OneDrive or Google Drive, since later work changes files there and there is no undo here.
+- The folder where the user keeps this course's files: right, and if they are the course itself, use the `learn-course` skill. Otherwise say, before creating anything, that their files stay as they are and that one folder, `course-copilot/`, will be added, with a one-paragraph `AGENTS.md` that tells other AI assistants where the index is, and a hidden settings file, `.claude/settings.json`, that offers this plugin to anyone they share the folder with. Suggest they keep the folder somewhere with version history, such as OneDrive or Google Drive, since later work changes files there and there is no undo here.
 - Empty: right for a course made from nothing, or one whose material is online.
 - Anything wider, such as a home, documents or downloads folder, or one holding several courses, and anything unrelated, such as another project: do not create the course here. Ask the user to open a new session in the folder for this one course, or in a new empty folder. Nothing is lost by it, since nothing has been created yet.
 
@@ -65,11 +65,11 @@ Everything the user gives you, whether a file, a folder, a link or something in 
 | A model to follow | Read from the reference library if it holds it, otherwise where it is. Its format is copied; its content is not. |
 | Subject material, such as a textbook or papers | Read from the reference library if it holds it, otherwise where it is, when writing needs it. It is not copied into the course. |
 
-If the user has a course to bring in, follow "Import an existing course". Otherwise follow "Create a new course".
+If the user has a course to bring in, use the `learn-course` skill: it sorts their files itself and asks once. Otherwise follow "Create a new course".
 
 ## 2. Read the material, whatever form it is in
 
-Material can be in any format and live anywhere. Treat every item in one of three ways, and decide which before importing anything:
+Material can be in any format and live anywhere. Treat every item in one of three ways, and decide which before bringing anything in:
 
 1. **The tool converts it.** Markdown, text, HTML, PDF, PowerPoint and Word files (and EPUB, for reading). Pass the file to the tool; it converts it and links the text to the file.
 2. **You can read it, the tool cannot.** A document in a connected service, a page behind a login you have a tool for, a scan or picture you can look at, text the user pastes. You are the converter: write its content out as markdown and pass that to the tool with the URL it came from (`--origin`, or `url` on the item in a plan), never with what read it. Transcribe; do not summarise, tidy or improve. Where something could not be carried over, say so in place with a comment, for example `<!-- not carried over: two figures and an embedded video -->`.
@@ -85,9 +85,9 @@ Rules that hold throughout:
 
 ## Capture the style
 
-`style.md` records how this instructor writes and teaches, so that later work sounds like them. Fill it in once there is something to learn the style from; both paths below say when.
+`style.md` records how this instructor writes and teaches, so that later work sounds like them. Fill it in once there is something to learn the style from; creating a course (below) and learning one from its files (the `learn-course` skill) each say when.
 
-1. Learn it only from material the instructor wrote: their imported course, their own earlier course (in the library or as they give it), or what they tell you. Someone else's course used as a model gives structure and teaching moves, never a voice to imitate.
+1. Learn it only from material the instructor wrote: the course itself, their own earlier course (in the library or as they give it), or what they tell you. Someone else's course used as a model gives structure and teaching moves, never a voice to imitate.
 2. Read a sample in full, not everything: two or three pieces of each content type, from different parts of the term.
 3. Look as well as read. Converted text loses how slides and handouts look, and much of an instructor's style is there: how full a slide is, how figures are drawn and labelled, how equations and code are set. Look at three to five pages of the originals. You can look at a PDF page directly; a slide deck or Word file can only be looked at through a PDF of it. Make one with `course convert <file> --pdf <scratch path>` for two or three representative decks; if that reports LibreOffice is not installed, ask the user to export them as PDF instead.
 4. Write the rules under the guide's headings. Each rule is something you saw more than once (or marked "seen once" where the course has only one piece of that kind), stated so it can be checked ("defines a term only after an example that needs it"), with the file it was seen in.
@@ -95,21 +95,6 @@ Rules that hold throughout:
 6. Show the guide to the user and ask what is wrong or missing. What the instructor says outranks what you inferred; mark those rules as theirs.
 
 If there is nothing of the instructor's to read, ask the tone questions from the interview, write those answers as rules marked as stated by the instructor, and leave the exemplars for when the first pieces are written.
-
-## Import an existing course
-
-1. **Inventory.** List what there is by kind: lectures, labs, assignments, readings, exams, syllabus, schedule. Note anything that does not belong to one teaching unit.
-2. **Work out the format** from the material, not from a preset: how the course is divided (weeks, units, modules), what kinds of piece it has, and which sections recur within each kind. Propose the units of the outline, `types`, and for each type the sections it has where they differ from the conventions (`course conventions --section "Kinds of file"`), and get the user's agreement before creating anything.
-3. **Create the repo.** `course init . --title "<title>" --preset semester` (or the closest preset), then change `course.yaml` to the agreed types, naming them after the kinds in `course conventions --section "Kinds of file"` where one fits (a slide deck is `slides`, whatever it is called; notes for a class are `lecture`), and list under "Kinds of file" in `style.md` only the kinds whose sections differ from the conventions' (see the `course-settings` skill).
-4. **List the user's folders.** Write the ones they agreed on under `materials` in `course.yaml`. Nothing is copied: their files are indexed where they are.
-5. **Import the content in one call** with `course add --from <plan>` (its `--help` shows the plan's form): each item names its `type` and the `source` file its text comes from, where it is in the user's folder (paths are from the folder the command runs in). Material you wrote out yourself is a `source` in a scratch folder with its `url`, and gets a small `.link.md` file in the course's `sources/` saying where it is; what could not be read is an item with a `title`, its `url` if it has one, and `pending` saying what is needed. Give `when`, `topics` and required metadata such as `objectives` only where the material states them; do not invent them.
-6. **Stubs for the rest.** What could not be brought in yet is a stub with `pending` and, if it is online, `url` (step 2). Metadata and text say where material came from, never how you fetched or converted it: no connector, browser or tool names, in comments either.
-7. **The course-wide documents.** Index the syllabus, schedule, policies and guides like the rest, as types `syllabus` (policies too), `schedule`, `overview` and `resource`, under a unit "Course-wide" placed first. Record what they state as facts (institution, code, term, first day as `starts`, weeks, grading, tools) in the metadata block of `context.md`, in the reference library's fields. If the syllabus is from an earlier term, take its dates from the user instead, and ask whether the rest, such as grading, still holds. If the user wants a new one for the coming term, it is a new file in their folder (see the `draft-content` skill).
-8. **Describe the course.** Fill in `context.md`, in the profile's sections (`course conventions --section "A course's context"`: description, at a glance, learning outcomes, schedule, units, works used, audience and tone, sources and gaps), from the syllabus and the material, and ask the user to correct it.
-9. **Capture the style** from the imported material (see above).
-10. **Check and report.** Run `course materials list`: anything `new` is in the user's course folders and was not used, so bring it in, or say what it is and mark it with `course materials done`. Tell the user they can go on editing their files where they are, in their usual programs, and the index keeps up by itself. Run `course validate`. Fix any errors. Expect warnings for required fields the material did not state and for links that pointed outside what was imported; leave them, since they are true gaps, and include them in the report. Then tell the user what came in, which items are stubs and what each needs, which imported files do not have the sections their kind has, and which weeks or outcomes have nothing.
-
-For a few loose files, `course adopt <file or folder>... --type <type>` does the same without a plan (see the `plan-outline` skill).
 
 ## Create a new course
 
